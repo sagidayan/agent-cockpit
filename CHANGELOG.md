@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.0.9
+
+- Your own session types: `:type` opens a wizard for a name, description, what it starts from, agent, whether it leads, a system prompt and a first message, saved as a Markdown file in `~/.config/agent-cockpit/types/`. `:type edit` and `:type rm` change or delete one. Cockpit wraps your prompts with its own (lead instructions, ticket and PR reading).
+- Leads can see the types with `list_types` and start children of any folder-based type with `spawn_agent`'s `type`.
+- "Mode" is now called "type": `cockpit new --type`, `[[type]]` in `config.toml`. `--mode`, `mode` and `[[mode]]` still work.
+
 ## v0.0.8
 
 - Coding and ticket sessions you start are now **leads**: you talk to them, they hold the context and plan, and they delegate the work to children with a focused brief, then review it. A lead can't edit files (claude's edit tools are disabled) and its shell only runs read-only commands, enforced by the cockpit hook for claude and opencode. Leads show a **lead** tag and stay leads across restart and restore. Run `cockpit init` to update the hook.

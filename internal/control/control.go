@@ -30,8 +30,8 @@ const (
 )
 
 type Request struct {
-	Kind, Dir, Name, Prompt, ResumeID, Label, Mode, Parent string
-	Paused, Lead                                           bool
+	Kind, Dir, Name, Prompt, System, ResumeID, Label, Mode, Parent string
+	Paused, Lead                                                   bool
 }
 
 const escapeGap = 150 * time.Millisecond
@@ -51,7 +51,7 @@ func Spawn(session string, r Request) (string, error) {
 	lead := r.Lead && r.Parent == ""
 	command := launch.Command(r.Kind, r.ResumeID, lead)
 	if r.ResumeID == "" {
-		command = launch.Start(r.Kind, r.Prompt, lead)
+		command = launch.Start(r.Kind, r.Prompt, r.System, lead)
 	}
 	if command == "" {
 		return "", fmt.Errorf("unknown agent %q", r.Kind)

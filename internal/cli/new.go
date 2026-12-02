@@ -65,10 +65,11 @@ func installed() []string {
 
 func request(args []string, list []projects.Project, all []config.Mode, cwd string, installed []string) (control.Request, error) {
 	var s modes.Spec
-	var project, mode string
+	var project, mode, kind string
 	fs := flag.NewFlagSet("new", flag.ContinueOnError)
 	fs.StringVar(&s.Kind, "agent", "", "")
-	fs.StringVar(&mode, "mode", modes.Code, "")
+	fs.StringVar(&kind, "type", "", "")
+	fs.StringVar(&mode, "mode", "", "")
 	fs.StringVar(&s.URL, "url", "", "")
 	fs.StringVar(&s.Ticket, "ticket", "", "")
 	fs.StringVar(&project, "project", "", "")
@@ -80,9 +81,9 @@ func request(args []string, list []projects.Project, all []config.Mode, cwd stri
 	if err := parse(fs, args); err != nil {
 		return control.Request{}, err
 	}
-	m, ok := modes.Find(all, mode)
+	m, ok := modes.Find(all, cmp.Or(kind, mode, modes.Code))
 	if !ok {
-		return control.Request{}, fmt.Errorf("no mode %q", mode)
+		return control.Request{}, fmt.Errorf("no type %q", cmp.Or(kind, mode))
 	}
 	if err := applyProject(fs, &s, project, list); err != nil {
 		return control.Request{}, err
@@ -114,7 +115,7 @@ func applyProject(fs *flag.FlagSet, s *modes.Spec, project string, list []projec
 	if !ok {
 		return fmt.Errorf("no project %q", project)
 	}
-	s.Dir, s.Name, s.Kind = paths.Expand(p.Dir), cmp.Or(s.Name, p.Name), cmp.Or(s.Kind, p.Agent)
+	s.Dir, s.Name, s.Kind, s.Project = paths.Expand(p.Dir), cmp.Or(s.Name, p.Name), cmp.Or(s.Kind, p.Agent), p.Name
 	return nil
 }
 

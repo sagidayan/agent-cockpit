@@ -46,6 +46,7 @@ func commands() []command {
 		{"rename", "[name]", "label the agent in cockpit (empty clears)", cmdRename},
 		{"sort", "status|recent|name|cost|location", "change the list order", cmdSort},
 		{"project", "[add <name> [dir] | rm <name>]", "list or manage projects", cmdProject},
+		{"type", "[new | edit <name> | rm <name>]", "create, edit or delete a session type", cmdType},
 		{"diff", "", "review the agent's changes in your editor", cmdDiff},
 		{"shell", "", "open a shell in the agent's directory", cmdShell},
 		{"goto", "", "jump to the agent's own window", cmdGoto},

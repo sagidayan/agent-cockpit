@@ -515,6 +515,9 @@ func (m model) footer() string {
 	if m.spawning {
 		parts = append(parts, m.spawnView())
 	}
+	if m.typing {
+		parts = append(parts, m.typeView())
+	}
 	if n := len(m.restorable); n > 0 {
 		banner := fmt.Sprintf("%d session(s) from last time", n)
 		parts = append(parts, " "+keyStyle.Render(withIcon(icons.restore, banner))+"  "+keyStyle.Render("R")+mutedStyle.Render(" restore  ")+keyStyle.Render("x")+mutedStyle.Render(" dismiss"))
@@ -624,7 +627,7 @@ func (f spawnForm) crumb(step spawnStep) string {
 	switch step {
 	case stepMode:
 		md := f.currentMode()
-		return withIcon(icons.modes[md.Name], md.Title)
+		return withIcon(typeIcon(md.Name), md.Title)
 	case stepKind:
 		return withIcon(icons.kinds[f.kinds[f.kind]], f.kinds[f.kind])
 	case stepProject:
@@ -672,14 +675,6 @@ var taskQuestions = map[string]string{
 	modes.InputTemp:   "What do you want to ask?",
 }
 
-var modeDescriptions = map[string]string{
-	modes.Code:    "lead a project: plans with you, delegates changes to child agents",
-	modes.HandsOn: "work in a project folder and make the changes itself",
-	modes.Review:  "review a pull request",
-	modes.Ticket:  "lead work on a ticket: bug, task or investigation",
-	modes.Chat:    "ask questions in a disposable folder",
-}
-
 var stepKeys = map[spawnStep][][2]string{
 	stepMode:     {{"↑↓", "choose"}, {"⏎", "next"}, {"esc", "cancel"}},
 	stepKind:     {{"↑↓", "choose"}, {"⏎", "next"}, {"esc", "back"}},
@@ -697,7 +692,7 @@ func (m model) stepBody() []string {
 	case stepMode:
 		var items []suggestion
 		for _, md := range f.modes {
-			items = append(items, suggestion{withIcon(icons.modes[md.Name], md.Title), cmp.Or(modeDescriptions[md.Name], "custom mode"), ""})
+			items = append(items, suggestion{withIcon(typeIcon(md.Name), md.Title), cmp.Or(md.Description, "custom type"), ""})
 		}
 		return m.choices(items, f.mode)
 	case stepKind:
@@ -857,6 +852,8 @@ func (m model) help() string {
 		keys = m.questionKeys()
 	case m.sending:
 		keys = [][2]string{{"⏎", "send"}, {"alt+⏎", "newline"}, {"esc", "cancel"}}
+	case m.typing:
+		keys = typeKeys[m.types.step]
 	case m.spawning:
 		keys = stepKeys[m.form.step]
 	case m.overlay != "":
@@ -917,7 +914,7 @@ func (m model) meta(a agents.Live) string {
 		parts = append(parts, withIcon(icons.lead, "lead"))
 	}
 	if a.Mode != "" && a.Mode != modes.Code {
-		parts = append(parts, withIcon(icons.modes[a.Mode], a.Mode))
+		parts = append(parts, withIcon(typeIcon(a.Mode), a.Mode))
 	}
 	parts = append(parts, place, where)
 	if s := since(a.UpdatedAt); s != "" {

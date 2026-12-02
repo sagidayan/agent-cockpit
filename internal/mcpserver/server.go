@@ -54,7 +54,7 @@ func newServer() *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "agent-cockpit", Version: "0.1.0"}, &mcp.ServerOptions{
 		Instructions: "Delegate work to other coding agents running in tmux panes, and review their results. " +
 			"Use it when a task splits into independent chunks, spans several repos, or the user asks you to fan out. " +
-			"New work: list_projects for the folders you can work in, spawn_agent with a focused, self-contained task, wait_for_agent, then get_output and get_diff to review and send_task for feedback. " +
+			"New work: list_projects for the folders you can work in, list_types for the kinds of session the user set up, spawn_agent with a focused, self-contained task, wait_for_agent, then get_output and get_diff to review and send_task for feedback. " +
 			"Run children in parallel when you can. When several work in the same repo at once, pass worktree: true so each gets its own branch, and name the branches in your report. " +
 			"A child can spawn its own children for a large chunk. " +
 			"Close each child with close_agent once its work is done and reviewed, and close all your children before you report back. " +
@@ -67,8 +67,12 @@ func newServer() *mcp.Server {
 		Description: "List the named project folders (name, dir, default agent) you can spawn agents in.",
 	}, listProjects)
 	addTool(s, &mcp.Tool{
+		Name:        "list_types",
+		Description: "List the session types you can pass to spawn_agent (name, title, description, whether it needs a ticket). Custom types carry the user's own instructions for that kind of work.",
+	}, listTypes)
+	addTool(s, &mcp.Tool{
 		Name:        "spawn_agent",
-		Description: "Start a new child agent in a project or directory with a first task. Use mode ticket with a ticket to have it work on a bug, task or investigation from your tracker. Children can spawn their own children (nesting depth is capped). Pass worktree: true when several agents work in one repo. Returns its pane id; follow with wait_for_agent, review with get_output and get_diff, and close it with close_agent once its work is done.",
+		Description: "Start a new child agent in a project or directory with a first task. Pass type to use a session type from list_types, e.g. ticket with a ticket to work on a bug, task or investigation from your tracker. Children can spawn their own children (nesting depth is capped). Pass worktree: true when several agents work in one repo. Returns its pane id; follow with wait_for_agent, review with get_output and get_diff, and close it with close_agent once its work is done.",
 	}, spawnAgent)
 	addTool(s, &mcp.Tool{
 		Name:        "list_agents",

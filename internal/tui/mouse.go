@@ -34,7 +34,7 @@ func (m model) cardAt(y int) (int, bool) {
 }
 
 func (m model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	if m.spawning || m.sending || m.prompt != 0 || m.confirm != nil {
+	if m.spawning || m.typing || m.sending || m.prompt != 0 || m.confirm != nil {
 		return m, nil
 	}
 	if m.detail.open {

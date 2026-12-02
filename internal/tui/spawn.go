@@ -391,11 +391,12 @@ func (f spawnForm) request() (control.Request, error) {
 	}
 	m := f.currentMode()
 	spec := modes.Spec{
-		Kind:   f.kinds[f.kind],
-		Name:   strings.TrimSpace(f.name.Value()),
-		Task:   strings.TrimSpace(f.task.Value()),
-		URL:    strings.TrimSpace(f.url.Value()),
-		Ticket: strings.TrimSpace(f.ticket.Value()),
+		Kind:    f.kinds[f.kind],
+		Name:    strings.TrimSpace(f.name.Value()),
+		Task:    strings.TrimSpace(f.task.Value()),
+		URL:     strings.TrimSpace(f.url.Value()),
+		Ticket:  strings.TrimSpace(f.ticket.Value()),
+		Project: f.project,
 	}
 	if modes.TakesDir(m) {
 		dir, err := resolveDir(f.dir.Value())

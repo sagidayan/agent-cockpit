@@ -41,6 +41,7 @@ func TestStart(t *testing.T) {
 		name   string
 		kind   string
 		prompt string
+		system string
 		lead   bool
 		want   string
 	}{
@@ -52,12 +53,15 @@ func TestStart(t *testing.T) {
 		{name: "unknown kind", kind: "vim", prompt: "x", want: ""},
 		{name: "claude lead", kind: "claude", prompt: "plan it", lead: true, want: "COCKPIT_LEAD=1 claude --disallowedTools Edit,Write,NotebookEdit --append-system-prompt " + Quote(LeadPrompt) + " 'plan it'"},
 		{name: "codex lead gets the role in its prompt", kind: "codex", prompt: "plan it", lead: true, want: "COCKPIT_LEAD=1 codex " + Quote(LeadPrompt+"\n\nplan it")},
+		{name: "claude system prompt", kind: "claude", prompt: "go", system: "Be terse.", want: "claude --append-system-prompt 'Be terse.' 'go'"},
+		{name: "claude lead with system prompt", kind: "claude", system: "Be terse.", lead: true, want: "COCKPIT_LEAD=1 claude --disallowedTools Edit,Write,NotebookEdit --append-system-prompt " + Quote(LeadPrompt+"\n\nBe terse.")},
+		{name: "opencode system prompt goes first in the prompt", kind: "opencode", prompt: "go", system: "Be terse.", want: "opencode --standalone --prompt " + Quote("Be terse.\n\ngo")},
 		{name: "opencode lead without a task", kind: "opencode", lead: true, want: "COCKPIT_LEAD=1 opencode --standalone --prompt " + Quote(LeadPrompt)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			require.Equal(t, tc.want, Start(tc.kind, tc.prompt, tc.lead))
+			require.Equal(t, tc.want, Start(tc.kind, tc.prompt, tc.system, tc.lead))
 		})
 	}
 }

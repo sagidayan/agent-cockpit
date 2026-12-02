@@ -22,7 +22,7 @@ const usage = `usage: cockpit <command>
   mcp                  run the MCP server (stdio)
   version              print the cockpit version
 
-  new [--mode M] [--agent A] [--project P | --dir D] [--url U] [--ticket K]
+  new [--type T] [--agent A] [--project P | --dir D] [--url U] [--ticket K]
       [--name N] [--label L] [--prompt T] [--worktree]
                        start an agent, print its pane id
   list [--json]        list running agents

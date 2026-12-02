@@ -24,8 +24,9 @@ type spawnArgs struct {
 	Task     string `json:"task" jsonschema:"self-contained first prompt for the agent"`
 	Agent    string `json:"agent,omitempty" jsonschema:"claude, codex or opencode (default: the project's agent, else yours)"`
 	Label    string `json:"label,omitempty" jsonschema:"short label shown in the cockpit"`
-	Mode     string `json:"mode,omitempty" jsonschema:"code (default) or ticket; ticket works on the ticket in ticket (bug, task or investigation)"`
-	Ticket   string `json:"ticket,omitempty" jsonschema:"ticket mode: ticket key or URL, e.g. SP-1234 or a GitHub issue URL"`
+	Type     string `json:"type,omitempty" jsonschema:"session type from list_types (default code); ticket works on the ticket in ticket (bug, task or investigation)"`
+	Mode     string `json:"mode,omitempty" jsonschema:"old name for type"`
+	Ticket   string `json:"ticket,omitempty" jsonschema:"for types that take a ticket: ticket key or URL, e.g. SP-1234 or a GitHub issue URL"`
 	Worktree bool   `json:"worktree,omitempty" jsonschema:"work in a new git worktree on a cockpit/<label> branch from the folder's HEAD, so parallel agents in one repo don't share a checkout"`
 }
 
@@ -44,6 +45,36 @@ type projectInfo struct {
 
 type projectList struct {
 	Projects []projectInfo `json:"projects"`
+}
+
+type typeInfo struct {
+	Name        string `json:"name"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	Ticket      bool   `json:"needs_ticket,omitempty"`
+}
+
+type typeList struct {
+	Types []typeInfo `json:"types"`
+}
+
+func listTypes(_ context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, typeList, error) {
+	cfg, err := config.Load()
+	out := typeList{Types: []typeInfo{}}
+	for _, m := range spawnable(modes.All(cfg.Modes)) {
+		out.Types = append(out.Types, typeInfo{m.Name, m.Title, m.Description, m.Input == modes.InputTicket})
+	}
+	return nil, out, err
+}
+
+func spawnable(all []config.Mode) []config.Mode {
+	var found []config.Mode
+	for _, m := range all {
+		if m.Input == modes.InputDir || m.Input == modes.InputTicket {
+			found = append(found, m)
+		}
+	}
+	return found
 }
 
 func listProjects(_ context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, projectList, error) {
@@ -88,9 +119,10 @@ func spawnRequest(in spawnArgs) (control.Request, error) {
 	if err := checkDepth(caller, cfg.Spawn.MaxDepth); err != nil {
 		return control.Request{}, err
 	}
-	m, ok := modes.Find(modes.All(cfg.Modes), cmp.Or(in.Mode, modes.Code))
-	if !ok || (m.Name != modes.Code && m.Name != modes.Ticket) {
-		return control.Request{}, fmt.Errorf("mode must be code or ticket, got %q", in.Mode)
+	name := cmp.Or(in.Type, in.Mode, modes.Code)
+	m, ok := modes.Find(spawnable(modes.All(cfg.Modes)), name)
+	if !ok {
+		return control.Request{}, fmt.Errorf("no type %q that works in a folder, call list_types", name)
 	}
 	spec, err := spawnSpec(in)
 	if err != nil {

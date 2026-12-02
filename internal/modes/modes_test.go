@@ -55,7 +55,12 @@ func TestTicketName(t *testing.T) {
 
 func TestBuild(t *testing.T) {
 	t.Parallel()
-	all := All([]config.Mode{{Name: "docs", Prompt: "Write docs: {{.Task}}"}, {Name: Review, Agent: "codex"}})
+	all := All([]config.Mode{
+		{Name: "docs", Prompt: "Write docs: {{.Task}}"},
+		{Name: "audit", Input: InputTicket, System: "You audit {{.Project}}.", Prompt: "Check {{.Dir}}"},
+		{Name: "broken", Prompt: "{{.Nope"},
+		{Name: Review, Agent: "codex"},
+	})
 	mode := func(name string) config.Mode {
 		m, ok := Find(all, name)
 		require.True(t, ok)
@@ -69,18 +74,22 @@ func TestBuild(t *testing.T) {
 		wantKind   string
 		wantName   string
 		wantPrompt string
+		wantSystem string
 	}{
-		{"code passes task through", Code, Spec{Kind: "claude", Dir: "/a", Task: "fix it"}, "", "claude", "", "fix it"},
-		{"code needs dir", Code, Spec{Kind: "claude"}, "directory is required", "", "", ""},
-		{"review needs url", Review, Spec{}, "PR URL is required", "", "", ""},
-		{"review uses mode agent and url", Review, Spec{URL: "https://github.com/o/r/pull/9"}, "", "codex", "review r#9", "Review the pull request https://github.com/o/r/pull/9"},
-		{"ticket needs a ticket", Ticket, Spec{Kind: "claude", Dir: "/a"}, "a ticket is required", "", "", ""},
-		{"ticket needs dir", Ticket, Spec{Kind: "claude", Ticket: "SP-12"}, "directory is required", "", "", ""},
-		{"ticket names itself after the ticket", Ticket, Spec{Kind: "claude", Dir: "/a", Ticket: "SP-12"}, "", "claude", "SP-12", "Work on the ticket SP-12"},
-		{"chat gets a disposable folder", Chat, Spec{Kind: "claude", Task: "what is a rune?"}, "", "claude", "chat", "what is a rune?"},
-		{"custom mode", "docs", Spec{Kind: "claude", Dir: "/a", Task: "api"}, "", "claude", "", "Write docs: api"},
-		{"worktree needs a repo", Code, Spec{Kind: "claude", Dir: "/a", Worktree: true}, "/a is not in a git repository", "", "", ""},
-		{"worktree needs a folder mode", Chat, Spec{Kind: "claude", Worktree: true}, "worktree needs a mode that works in a folder", "", "", ""},
+		{name: "code passes task through", mode: Code, spec: Spec{Kind: "claude", Dir: "/a", Task: "fix it"}, wantKind: "claude", wantPrompt: "fix it"},
+		{name: "code needs dir", mode: Code, spec: Spec{Kind: "claude"}, wantErr: "directory is required"},
+		{name: "review needs url", mode: Review, spec: Spec{}, wantErr: "PR URL is required"},
+		{name: "review uses mode agent and url", mode: Review, spec: Spec{URL: "https://github.com/o/r/pull/9"}, wantKind: "codex", wantName: "review r#9", wantPrompt: "Pull request: https://github.com/o/r/pull/9\nRead it with the gh CLI"},
+		{name: "review appends notes", mode: Review, spec: Spec{URL: "https://github.com/o/r/pull/9", Task: "focus on auth"}, wantKind: "codex", wantPrompt: "unless I ask.\n\nfocus on auth"},
+		{name: "ticket needs a ticket", mode: Ticket, spec: Spec{Kind: "claude", Dir: "/a"}, wantErr: "a ticket is required"},
+		{name: "ticket needs dir", mode: Ticket, spec: Spec{Kind: "claude", Ticket: "SP-12"}, wantErr: "directory is required"},
+		{name: "ticket names itself after the ticket", mode: Ticket, spec: Spec{Kind: "claude", Dir: "/a", Ticket: "SP-12"}, wantKind: "claude", wantName: "SP-12", wantPrompt: "Ticket: SP-12\nRead it first"},
+		{name: "chat gets a disposable folder", mode: Chat, spec: Spec{Kind: "claude", Task: "what is a rune?"}, wantKind: "claude", wantName: "chat", wantPrompt: "what is a rune?"},
+		{name: "custom type", mode: "docs", spec: Spec{Kind: "claude", Dir: "/a", Task: "api"}, wantKind: "claude", wantPrompt: "Write docs: api"},
+		{name: "custom type wraps its prompts", mode: "audit", spec: Spec{Kind: "claude", Dir: "/a", Ticket: "SP-3", Project: "api", Task: "be quick"}, wantKind: "claude", wantPrompt: "Ticket: SP-3\nRead it first, with its comments, using the matching CLI (jira for a Jira key or URL, gh for a GitHub issue).\n\nCheck /a\n\nbe quick", wantSystem: "You audit api."},
+		{name: "broken template", mode: "broken", spec: Spec{Kind: "claude", Dir: "/a"}, wantErr: "type broken"},
+		{name: "worktree needs a repo", mode: Code, spec: Spec{Kind: "claude", Dir: "/a", Worktree: true}, wantErr: "/a is not in a git repository"},
+		{name: "worktree needs a folder type", mode: Chat, spec: Spec{Kind: "claude", Worktree: true}, wantErr: "worktree needs a type that works in a folder"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -97,6 +106,7 @@ func TestBuild(t *testing.T) {
 				require.Equal(t, tc.wantName, r.Name)
 			}
 			require.Contains(t, r.Prompt, tc.wantPrompt)
+			require.Equal(t, tc.wantSystem, r.System)
 			if tc.mode == Chat {
 				t.Cleanup(func() { _ = os.RemoveAll(r.Dir) })
 				require.True(t, paths.IsChat(r.Dir))

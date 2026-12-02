@@ -32,35 +32,33 @@ const (
 	InputTemp   = "temp"
 )
 
-const reviewPrompt = `Review the pull request {{.URL}}
-Use the gh CLI to read the description, diff and comments. Clone the repo into this folder if you need the code.
-Report: a short summary, bugs and risks (with file:line), and concrete suggestions.
-Do not push, approve or comment on the PR unless I ask.{{if .Task}}
+const reviewPrompt = `Review it. Report: a short summary, bugs and risks (with file:line), and concrete suggestions.
+Do not push, approve or comment on the PR unless I ask.`
 
-Also: {{.Task}}{{end}}`
-
-const ticketPrompt = `Work on the ticket {{.Ticket}}
-Read it first, with its comments, using the matching CLI (jira for a Jira key or URL, gh for a GitHub issue), and work out what it asks for:
+const ticketPrompt = `Work out what it asks for:
 - a bug: reproduce it, find the root cause, fix it and add a test that fails without the fix.
 - a task or feature: implement it, with tests.
 - an investigation or question: dig in and report what you found, with evidence (file:line, commands, data). Change code only if the ticket asks for it.
 If the ticket is unclear, say what is missing before guessing.
-Do not commit, push or update the ticket unless I ask.{{if .Task}}
+Do not commit, push or update the ticket unless I ask.`
 
-Also: {{.Task}}{{end}}`
+var preambles = map[string]string{
+	InputURL:    "Pull request: {{.URL}}\nRead it with the gh CLI: the description, diff and comments. Clone the repo into this folder if you need the code.",
+	InputTicket: "Ticket: {{.Ticket}}\nRead it first, with its comments, using the matching CLI (jira for a Jira key or URL, gh for a GitHub issue).",
+}
 
 var lead = true
 
 var builtin = []config.Mode{
-	{Name: Code, Title: "Coding", Input: InputDir, Prompt: "{{.Task}}", Lead: &lead},
-	{Name: HandsOn, Title: "Hands-on", Input: InputDir, Prompt: "{{.Task}}"},
-	{Name: Review, Title: "PR review", Input: InputURL, Prompt: reviewPrompt},
-	{Name: Ticket, Title: "Ticket", Input: InputTicket, Prompt: ticketPrompt, Lead: &lead},
-	{Name: Chat, Title: "Chat", Input: InputTemp, Prompt: "{{.Task}}"},
+	{Name: Code, Title: "Coding", Description: "lead a project: plans with you, delegates changes to child agents", Input: InputDir, Lead: &lead},
+	{Name: HandsOn, Title: "Hands-on", Description: "work in a project folder and make the changes itself", Input: InputDir},
+	{Name: Review, Title: "PR review", Description: "review a pull request", Input: InputURL, Prompt: reviewPrompt},
+	{Name: Ticket, Title: "Ticket", Description: "lead work on a ticket: bug, task or investigation", Input: InputTicket, Prompt: ticketPrompt, Lead: &lead},
+	{Name: Chat, Title: "Chat", Description: "ask questions in a disposable folder", Input: InputTemp},
 }
 
 type Inputs struct {
-	Task, URL, Ticket string
+	Task, URL, Ticket, Dir, Project string
 }
 
 func All(custom []config.Mode) []config.Mode {
@@ -78,12 +76,14 @@ func All(custom []config.Mode) []config.Mode {
 
 func merge(base, over config.Mode) config.Mode {
 	return config.Mode{
-		Name:   cmp.Or(over.Name, base.Name),
-		Title:  cmp.Or(over.Title, base.Title),
-		Input:  cmp.Or(over.Input, base.Input),
-		Agent:  cmp.Or(over.Agent, base.Agent),
-		Prompt: cmp.Or(over.Prompt, base.Prompt),
-		Lead:   cmp.Or(over.Lead, base.Lead),
+		Name:        cmp.Or(over.Name, base.Name),
+		Title:       cmp.Or(over.Title, base.Title),
+		Description: cmp.Or(over.Description, base.Description),
+		Input:       cmp.Or(over.Input, base.Input),
+		Agent:       cmp.Or(over.Agent, base.Agent),
+		System:      cmp.Or(over.System, base.System),
+		Prompt:      cmp.Or(over.Prompt, base.Prompt),
+		Lead:        cmp.Or(over.Lead, base.Lead),
 	}
 }
 
@@ -99,13 +99,25 @@ func Find(all []config.Mode, name string) (config.Mode, bool) {
 }
 
 func Prompt(m config.Mode, in Inputs) (string, error) {
-	t, err := template.New(m.Name).Parse(m.Prompt)
+	text := preambles[m.Input] + "\n\n" + m.Prompt
+	if !strings.Contains(m.Prompt, ".Task") {
+		text += "\n\n{{.Task}}"
+	}
+	return render(m.Name, text, in)
+}
+
+func System(m config.Mode, in Inputs) (string, error) {
+	return render(m.Name, m.System, in)
+}
+
+func render(name, text string, in Inputs) (string, error) {
+	t, err := template.New(name).Parse(text)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("type %s: %w", name, err)
 	}
 	var b strings.Builder
 	if err := t.Execute(&b, in); err != nil {
-		return "", err
+		return "", fmt.Errorf("type %s: %w", name, err)
 	}
 	return strings.TrimSpace(b.String()), nil
 }
@@ -170,8 +182,8 @@ func TicketName(ticket string) string {
 }
 
 type Spec struct {
-	Kind, Dir, Name, Label, Task, URL, Ticket string
-	Worktree                                  bool
+	Kind, Dir, Name, Label, Task, URL, Ticket, Project string
+	Worktree                                           bool
 }
 
 func TakesDir(m config.Mode) bool {
@@ -180,10 +192,10 @@ func TakesDir(m config.Mode) bool {
 
 func Build(m config.Mode, s Spec) (control.Request, error) {
 	if s.Worktree && !TakesDir(m) {
-		return control.Request{}, fmt.Errorf("a worktree needs a mode that works in a folder, not %s", m.Name)
+		return control.Request{}, fmt.Errorf("a worktree needs a type that works in a folder, not %s", m.Name)
 	}
-	prompt, err := Prompt(m, Inputs{Task: s.Task, URL: s.URL, Ticket: s.Ticket})
-	if err != nil {
+	in := Inputs{Task: s.Task, URL: s.URL, Ticket: s.Ticket, Dir: s.Dir, Project: s.Project}
+	if _, _, err := texts(m, in); err != nil {
 		return control.Request{}, err
 	}
 	dir, name := s.Dir, s.Name
@@ -198,6 +210,7 @@ func Build(m config.Mode, s Spec) (control.Request, error) {
 		}
 	case InputTemp:
 		if dir == "" {
+			var err error
 			if dir, err = paths.NewChat(); err != nil {
 				return control.Request{}, err
 			}
@@ -217,12 +230,26 @@ func Build(m config.Mode, s Spec) (control.Request, error) {
 			return control.Request{}, errors.New("a directory is required")
 		}
 		if s.Worktree {
+			var err error
 			if dir, err = worktree.Create(dir, cmp.Or(s.Label, name, filepath.Base(dir))); err != nil {
 				return control.Request{}, err
 			}
 		}
 	}
-	return control.Request{Kind: cmp.Or(s.Kind, m.Agent), Dir: dir, Name: name, Label: s.Label, Prompt: prompt, Mode: m.Name, Lead: IsLead(m)}, nil
+	in.Dir = dir
+	prompt, system, err := texts(m, in)
+	if err != nil {
+		return control.Request{}, err
+	}
+	return control.Request{Kind: cmp.Or(s.Kind, m.Agent), Dir: dir, Name: name, Label: s.Label, Prompt: prompt, System: system, Mode: m.Name, Lead: IsLead(m)}, nil
+}
+
+func texts(m config.Mode, in Inputs) (prompt, system string, err error) {
+	if prompt, err = Prompt(m, in); err != nil {
+		return "", "", err
+	}
+	system, err = System(m, in)
+	return prompt, system, err
 }
 
 func IsLead(m config.Mode) bool {

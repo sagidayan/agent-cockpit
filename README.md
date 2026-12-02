@@ -41,7 +41,7 @@ To do it by hand instead, `cockpit setup <claude|codex|opencode>` prints the sni
 
 The claude hooks and the opencode plugin also guard your tmux server from the agents' own shell commands. A command that would kill part of the default tmux server (`kill-server`, `kill-session`, `kill-window`, `kill-pane`, `respawn-pane`, `respawn-window`, `unlink-window`, including aliases and prefixes) is blocked before it runs, and the agent is told to use `tmux -L <name>` for test servers, or to ask you to run it. Everything else, and anything with `-L` or `-S`, runs as usual. It checks every command in pipelines, `&&`/`;` chains, subshells, `$(...)`, `env X=.. tmux` and `bash -c`, and when the tmux binary is only known at runtime (`$TMUX_BIN kill-server`) it still blocks `kill-server` and `kill-session`. Codex documents an equivalent `PreToolUse` hook, but cockpit doesn't install one for it yet since it hasn't been tested there.
 
-MCP tools: `list_agents`, `list_projects`, `spawn_agent`, `send_task`, `wait_for_agent`, `get_output`, `get_diff` (same diff as `:diff`, with a file and line summary on top), `review_agent` (spawns a read-only reviewer of an agent's changes as your child; forward its findings with `send_task`), `close_agent`. Every agent can delegate: agents started with `spawn_agent` are children of the calling agent, and children can spawn their own, up to `[spawn] max_depth` levels. `spawn_agent` takes `mode: "ticket"` with a `ticket`, and `worktree: true` to start the child in its own [worktree](#worktrees). An agent closes each child (and the child's own children) with `close_agent` once its work is done and reviewed; it can't close agents it didn't spawn. When a child finishes or needs input and its claude parent isn't blocked in `wait_for_agent` on it, cockpit types a `[cockpit] child %12 (label) is done: ...` line into the parent's pane (turn off with `[spawn] notify_parent = false`).
+MCP tools: `list_agents`, `list_projects`, `list_types`, `spawn_agent`, `send_task`, `wait_for_agent`, `get_output`, `get_diff` (same diff as `:diff`, with a file and line summary on top), `review_agent` (spawns a read-only reviewer of an agent's changes as your child; forward its findings with `send_task`), `close_agent`. Every agent can delegate: agents started with `spawn_agent` are children of the calling agent, and children can spawn their own, up to `[spawn] max_depth` levels. `list_types` lists the session types, `spawn_agent` takes `type` (e.g. `"ticket"` with a `ticket`, or [your own](#your-own-types)), and `worktree: true` to start the child in its own [worktree](#worktrees). An agent closes each child (and the child's own children) with `close_agent` once its work is done and reviewed; it can't close agents it didn't spawn. When a child finishes or needs input and its claude parent isn't blocked in `wait_for_agent` on it, cockpit types a `[cockpit] child %12 (label) is done: ...` line into the parent's pane (turn off with `[spawn] notify_parent = false`).
 
 ## Skill
 
@@ -97,11 +97,12 @@ Commands:
 | `:broadcast <text>` | send a prompt to every listed agent (combine with `/` to target a subset) |
 | `:stop` | interrupt the selected agent (Esc) |
 | `:kill` | close the selected agent's pane (asks to confirm) |
-| `:restart` | close the selected agent and relaunch it in the same pane, resuming its session (asks to confirm). Label, parent, mode and children are kept |
+| `:restart` | close the selected agent and relaunch it in the same pane, resuming its session (asks to confirm). Label, parent, type and children are kept |
 | `:clean` | remove leftover cockpit [worktrees](#worktrees) with no live agent and no changes; reports the ones it kept |
 | `:rename [name]` | label the agent in cockpit (same as `r`) |
 | `:sort status\|recent\|name\|cost\|location` | change the list order (favorites always stay on top); `location` is your own order |
 | `:project [add <name> [dir] \| rm <name>]` | list or manage projects (dir defaults to the selected agent's) |
+| `:type [new \| edit <name> \| rm <name>]` | create, edit or delete a [session type](#your-own-types) (no args opens the wizard) |
 | `:diff` | open the agent's changes in a popup with `[editor] command`, else `$VISUAL`, `$EDITOR` or `less`. Covers every repo it touched: its folder (including a worktree it moved into), repos cloned inside a temp folder (any folder under `/tmp` or `$TMPDIR`, like chat and review folders), repos of files it edited elsewhere (claude, including its subagents) and its children's repos, also after they were closed. Each repo is diffed against the merge-base with the default branch, so committed, uncommitted and untracked changes all show. Edited files outside git or gitignored are listed |
 | `:shell` | open a shell in the agent's directory in a popup |
 | `:!<cmd>` | run a command in the agent's directory in a popup |
@@ -127,9 +128,9 @@ Every action is also a subcommand, for scripts and other agents. `TARGET` is a p
 
 ```sh
 pane=$(cockpit new --project payments --label refunds --prompt "fix the flaky refund test")
-cockpit new --mode review --url https://github.com/acme/payments-service/pull/42
-cockpit new --mode ticket --project api --ticket SP-1234 --worktree
-cockpit new --mode chat --prompt "what does SIGKILL (Code Signature Invalid) mean?"
+cockpit new --type review --url https://github.com/acme/payments-service/pull/42
+cockpit new --type ticket --project api --ticket SP-1234 --worktree
+cockpit new --type chat --prompt "what does SIGKILL (Code Signature Invalid) mean?"
 cockpit new --project payments --label refunds --worktree --prompt "..."   # own git worktree, see below
 cockpit list                      # children indented under their parent; or --json
 cockpit send refunds "also add a regression test"
@@ -146,11 +147,11 @@ New agents always go to the dedicated detached `cockpit` tmux session, so your o
 
 New sessions (TUI or CLI) open the configured editor in a pane to the left of the agent, in the agent's directory. It's skipped when the editor isn't installed, and closed together with the agent on `kill`.
 
-## Modes
+## Session types
 
-A mode is a session template.
+A session type is a template for a new session: what it starts from, which agent, whether it [leads](#leads), and its prompts.
 
-| Mode | Input | What it does |
+| Type | Input | What it does |
 |---|---|---|
 | `code` | dir | a [lead](#leads) for a project, the task is its first prompt (default) |
 | `hands-on` | dir | a coding agent that makes the changes itself, the task is its first prompt |
@@ -158,19 +159,38 @@ A mode is a session template.
 | `ticket` | ticket + dir | a [lead](#leads) that works on a ticket (key or URL, read with `jira` or `gh`): fixes a bug with a regression test, implements a task, or reports findings for an investigation. `bug` still works as an alias |
 | `chat` | temp | a plain chat for questions, in a fresh `/tmp/cockpit-chats/chat-*` folder that `kill` deletes. Favorites still resume it: the history lives with the agent and the folder is recreated |
 
-Add your own (or override a built-in) in `config.toml`. `{{.Task}}`, `{{.URL}}` and `{{.Ticket}}` are filled from the form or `--prompt`/`--url`/`--ticket`:
+### Your own types
 
-```toml
-[[mode]]
-name = "docs"
-title = "Docs"
-input = "dir"      # dir, url, ticket, none or temp
-agent = "claude"   # optional
-prompt = "Update the docs for: {{.Task}}"
-lead = true        # optional: start sessions in this mode as leads
+`:type` opens a wizard in the dashboard: a name and a one-line description, what it starts from (a folder, a ticket, a PR, nothing or a disposable folder), the agent, whether it leads, its standing instructions (system prompt) and its first message. `:type edit <name>` changes one (a built-in one too, which saves an override), `:type rm <name>` deletes it. The new type shows up in the new-session wizard, in `cockpit new --type <name>`, and to leads through `list_types` and `spawn_agent`.
+
+Each type is a Markdown file in `~/.config/agent-cockpit/types/<name>.md` you can also edit by hand:
+
+```markdown
+---
+title: Security review
+description: audits code for holes
+input: dir         # dir, ticket, url, none or temp
+agent: claude      # optional
+lead: false        # optional
+---
+
+## System
+
+You are a paranoid security reviewer. Cite file:line for every finding.
+
+## Prompt
+
+Audit {{.Dir}} for injection and auth bugs.
 ```
 
-In the TUI, the mode is the first step of the new-session wizard. Any agent can split its work across children through the MCP tools; children appear in a tree under their parent.
+The prompts can use `{{.Task}}`, `{{.Ticket}}`, `{{.URL}}`, `{{.Dir}}` and `{{.Project}}`. Cockpit wraps them with its own:
+
+- **System**: a lead gets cockpit's lead instructions first, then yours. Claude takes it as `--append-system-prompt`, so it holds for the whole session. Codex and opencode have no such flag here, so they get it at the top of the first message.
+- **First message**: a ticket or PR type gets cockpit's "read it with jira/gh" lines first, then your prompt. The task you type when starting is added at the end unless your prompt uses `{{.Task}}`.
+
+Types can also live in `config.toml` as `[[type]]` (or the older `[[mode]]`) tables with the same keys.
+
+In the TUI, the type is the first step of the new-session wizard. Any agent can split its work across children through the MCP tools; children appear in a tree under their parent.
 
 Favoriting or restoring an agent brings back its children too.
 
@@ -183,13 +203,13 @@ A lead does not change anything itself:
 - claude starts with `Edit`, `Write` and `NotebookEdit` disabled and the lead instructions in its system prompt; codex and opencode get them in the first prompt.
 - The cockpit hook limits a lead's shell to read-only commands: reading and searching files, `git log/diff/status/show`, `gh` and `jira` views, `kubectl get/describe/logs`, `gcloud ... list/describe`, `bq` selects and `curl` GETs. Writes, redirects to files, builds, tests and anything else are refused with a pointer to `spawn_agent`. OpenCode's `edit`, `write` and `patch` tools are refused too. Codex has no hook, so it only gets the instructions.
 
-Leads show a **lead** tag on their card and stay leads across `:restart`, restore and favorites. Use the `hands-on` mode for a session that makes changes itself, or set `lead = false` on the `code` or `ticket` mode in `config.toml`. Run `cockpit init` after upgrading so the hook covers the edit tools.
+Leads show a **lead** tag on their card and stay leads across `:restart`, restore and favorites. Use the `hands-on` type for a session that makes changes itself, or set `lead: false` on the `code` or `ticket` type with `:type edit`. Run `cockpit init` after upgrading so the hook covers the edit tools.
 
 ## New session wizard
 
 `n` opens a short wizard, one question per step. Steps that don't apply are skipped:
 
-1. **Type**: coding (a lead), hands-on, PR review, ticket, chat or a custom mode.
+1. **Type**: coding (a lead), hands-on, PR review, ticket, chat or [your own](#your-own-types).
 2. **Agent**: skipped when only one agent CLI is installed.
 3. **Where**: coding picks a project (or "other folder…" for any directory). PR review asks for the PR URL. Ticket asks for the ticket, then a project. Chat skips this.
 4. **Worktree**: when the folder is in a git repo, choose whether the agent gets its own [worktree](#worktrees).

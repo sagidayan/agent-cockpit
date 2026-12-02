@@ -23,11 +23,11 @@ When something needs doing, spawn a child with the cockpit spawn_agent tool and 
 Answer questions about the code yourself by reading it. Ask the user before anything outward-facing.`
 
 func Command(kind, resumeID string, lead bool) string {
-	arg, ok := resumeArgs[kind]
-	if resumeID == "" || !ok {
-		return withLead(kind, commands[kind], lead)
+	command := commands[kind]
+	if arg, ok := resumeArgs[kind]; ok && resumeID != "" {
+		command += " " + arg + " " + Quote(resumeID)
 	}
-	return withLead(kind, commands[kind]+" "+arg+" "+Quote(resumeID), lead)
+	return withRole(kind, command, role("", lead), lead)
 }
 
 var promptArgs = map[string]string{
@@ -36,28 +36,57 @@ var promptArgs = map[string]string{
 	"opencode": "--prompt ",
 }
 
-func Start(kind, prompt string, lead bool) string {
+func Start(kind, prompt, system string, lead bool) string {
 	arg, ok := promptArgs[kind]
 	if !ok {
 		return ""
 	}
-	if lead && kind != "claude" {
-		prompt = strings.TrimSpace(LeadPrompt + "\n\n" + prompt)
+	system = role(system, lead)
+	if kind != "claude" {
+		prompt = join(system, prompt)
 	}
-	if prompt == "" {
-		return withLead(kind, commands[kind], lead)
+	command := commands[kind]
+	if prompt != "" {
+		command += " " + arg + Quote(prompt)
 	}
-	return withLead(kind, commands[kind]+" "+arg+Quote(prompt), lead)
+	return withRole(kind, command, system, lead)
 }
 
-func withLead(kind, command string, lead bool) string {
-	if !lead || command == "" {
-		return command
+func role(system string, lead bool) string {
+	if lead {
+		return join(LeadPrompt, system)
+	}
+	return system
+}
+
+func join(parts ...string) string {
+	var kept []string
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			kept = append(kept, p)
+		}
+	}
+	return strings.Join(kept, "\n\n")
+}
+
+func withRole(kind, command, system string, lead bool) string {
+	if command == "" {
+		return ""
 	}
 	if kind == "claude" {
-		command = "claude --disallowedTools Edit,Write,NotebookEdit --append-system-prompt " + Quote(LeadPrompt) + strings.TrimPrefix(command, "claude")
+		var flags []string
+		if lead {
+			flags = append(flags, "--disallowedTools Edit,Write,NotebookEdit")
+		}
+		if system != "" {
+			flags = append(flags, "--append-system-prompt "+Quote(system))
+		}
+		command = strings.Join(append([]string{"claude"}, flags...), " ") + strings.TrimPrefix(command, "claude")
 	}
-	return LeadEnv + "=1 " + command
+	if lead {
+		command = LeadEnv + "=1 " + command
+	}
+	return command
 }
 
 func Quote(s string) string {

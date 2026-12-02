@@ -3,9 +3,9 @@ package tui
 import "github.com/sagidayan/agent-cockpit/internal/state"
 
 type iconSet struct {
-	title, project, folder, cost, model, diff, clock, label, search, restore, plus, star, lead string
-	kinds, modes                                                                               map[string]string
-	status                                                                                     map[state.Status]string
+	title, project, folder, cost, model, diff, clock, label, search, restore, plus, star, lead, custom string
+	kinds, modes                                                                                       map[string]string
+	status                                                                                             map[state.Status]string
 }
 
 var nerdIcons = iconSet{
@@ -22,6 +22,7 @@ var nerdIcons = iconSet{
 	plus:    "\uF067",
 	star:    "\U000F04CE",
 	lead:    "\U000F01A5",
+	custom:  "\uF0AD",
 	kinds:   map[string]string{"claude": "\uEC10", "codex": "\U000F09D1", "opencode": "\uEA85"},
 	modes:   map[string]string{"code": "\uF44F", "hands-on": "\uF44F", "review": "\uF407", "bug": "\uF188", "ticket": "\uF145", "chat": "\uF086"},
 	status: map[state.Status]string{
@@ -54,6 +55,13 @@ var icons = nerdIcons
 var backgroundSpinner = []string{"◴", "◷", "◶", "◵"}
 
 var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+func typeIcon(name string) string {
+	if icon, ok := icons.modes[name]; ok {
+		return icon
+	}
+	return icons.custom
+}
 
 func withIcon(icon, text string) string {
 	if icon == "" {

@@ -88,6 +88,8 @@ type model struct {
 	input          textarea.Model
 	spawning       bool
 	form           spawnForm
+	typing         bool
+	types          typeForm
 	pending        string
 	notice         string
 	width          int
@@ -298,6 +300,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.prompt != 0 {
 			return m.updatePrompt(msg)
 		}
+		if m.typing {
+			return m.updateTypeForm(msg)
+		}
 		if m.spawning {
 			return m.updateSpawn(msg)
 		}
@@ -312,6 +317,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.prompt != 0 {
 		var cmd tea.Cmd
 		m.line, cmd = m.line.Update(msg)
+		return m, cmd
+	}
+	if m.typing {
+		var cmd tea.Cmd
+		m.types, cmd = m.types.updateInput(msg)
 		return m, cmd
 	}
 	if m.spawning {

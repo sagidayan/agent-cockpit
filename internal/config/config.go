@@ -19,6 +19,7 @@ type Config struct {
 	Spawn  Spawn  `toml:"spawn"`
 	Budget Budget `toml:"budget"`
 	Modes  []Mode `toml:"mode"`
+	Types  []Mode `toml:"type"`
 }
 
 type Spawn struct {
@@ -31,12 +32,14 @@ type Budget struct {
 }
 
 type Mode struct {
-	Name   string `toml:"name"`
-	Title  string `toml:"title"`
-	Input  string `toml:"input"`
-	Agent  string `toml:"agent"`
-	Prompt string `toml:"prompt"`
-	Lead   *bool  `toml:"lead"`
+	Name        string `toml:"name"`
+	Title       string `toml:"title"`
+	Description string `toml:"description"`
+	Input       string `toml:"input"`
+	Agent       string `toml:"agent"`
+	System      string `toml:"system"`
+	Prompt      string `toml:"prompt"`
+	Lead        *bool  `toml:"lead"`
 }
 
 type Editor struct {
@@ -85,8 +88,9 @@ func Load() (Config, error) {
 	c := Default()
 	_, err := toml.DecodeFile(Path(), &c)
 	if errors.Is(err, fs.ErrNotExist) {
-		return c, nil
+		err = nil
 	}
+	c.Modes = append(append(c.Modes, c.Types...), LoadTypes()...)
 	return c, err
 }
 

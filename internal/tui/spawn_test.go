@@ -188,7 +188,7 @@ func TestSpawnWizardTicket(t *testing.T) {
 	r, err := f.request()
 	require.NoError(t, err)
 	require.Equal(t, []string{root, "SP-7", modes.Ticket}, []string{r.Dir, r.Name, r.Mode})
-	require.Contains(t, r.Prompt, "Work on the ticket SP-7")
+	require.Contains(t, r.Prompt, "Ticket: SP-7\nRead it first")
 }
 
 func TestSpawnWizardDirNavigation(t *testing.T) {
