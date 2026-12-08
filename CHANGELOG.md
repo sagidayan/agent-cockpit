@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.0.10
 
 - Children have names instead of pane ids. `spawn_agent` takes a `name` (default: the ticket or project, with a number added if taken), every MCP tool takes that name, and the parent gets `[cockpit] child auth-tests is done`. Pane ids still work.
 - `:kill` no longer leaves an empty viewer pane in the dashboard when the next agent can't be shown there.
