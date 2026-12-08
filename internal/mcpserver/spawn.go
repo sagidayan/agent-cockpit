@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/sagidayan/agent-cockpit/internal/agents"
 	"github.com/sagidayan/agent-cockpit/internal/config"
 	"github.com/sagidayan/agent-cockpit/internal/control"
 	"github.com/sagidayan/agent-cockpit/internal/modes"
@@ -23,7 +24,8 @@ type spawnArgs struct {
 	Dir      string `json:"dir,omitempty" jsonschema:"absolute directory to work in (or use project)"`
 	Task     string `json:"task" jsonschema:"self-contained first prompt for the agent"`
 	Agent    string `json:"agent,omitempty" jsonschema:"claude, codex or opencode (default: the project's agent, else yours)"`
-	Label    string `json:"label,omitempty" jsonschema:"short label shown in the cockpit"`
+	Name     string `json:"name,omitempty" jsonschema:"short kebab-case name you and the user will call this child by, e.g. auth-tests (default: the ticket or project name); cockpit adds a number if it is taken"`
+	Label    string `json:"label,omitempty" jsonschema:"old name for name"`
 	Type     string `json:"type,omitempty" jsonschema:"session type from list_types (default code); ticket works on the ticket in ticket (bug, task or investigation)"`
 	Mode     string `json:"mode,omitempty" jsonschema:"old name for type"`
 	Ticket   string `json:"ticket,omitempty" jsonschema:"for types that take a ticket: ticket key or URL, e.g. SP-1234 or a GitHub issue URL"`
@@ -31,6 +33,7 @@ type spawnArgs struct {
 }
 
 type spawnResult struct {
+	Name string `json:"name"`
 	Pane string `json:"pane"`
 	Kind string `json:"kind"`
 	Dir  string `json:"dir"`
@@ -102,12 +105,17 @@ func start(r control.Request) (*mcp.CallToolResult, spawnResult, error) {
 	if err != nil {
 		return nil, spawnResult{}, err
 	}
+	live, err := agents.List()
+	if err != nil {
+		return nil, spawnResult{}, err
+	}
+	r.Label = control.UniqueLabel(live, cmp.Or(r.Label, r.Name, filepath.Base(r.Dir)))
 	pane, err := control.Spawn(session, r)
 	if pane == "" {
 		return nil, spawnResult{}, err
 	}
-	next := fmt.Sprintf("wait_for_agent(%q), then get_output and get_diff; send_task to give feedback", pane)
-	return nil, spawnResult{pane, r.Kind, r.Dir, next}, nil
+	next := fmt.Sprintf("wait_for_agent(%q), then get_output and get_diff; send_task to give feedback", r.Label)
+	return nil, spawnResult{r.Label, pane, r.Kind, r.Dir, next}, nil
 }
 
 func spawnRequest(in spawnArgs) (control.Request, error) {
@@ -128,7 +136,7 @@ func spawnRequest(in spawnArgs) (control.Request, error) {
 	if err != nil {
 		return control.Request{}, err
 	}
-	spec.Label, spec.Ticket, spec.Worktree = in.Label, in.Ticket, in.Worktree
+	spec.Label, spec.Ticket, spec.Worktree = cmp.Or(in.Name, in.Label), in.Ticket, in.Worktree
 	r, err := modes.Build(m, spec)
 	if err != nil {
 		return control.Request{}, err

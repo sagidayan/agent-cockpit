@@ -54,13 +54,14 @@ func newServer() *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "agent-cockpit", Version: "0.1.0"}, &mcp.ServerOptions{
 		Instructions: "Delegate work to other coding agents running in tmux panes, and review their results. " +
 			"Use it when a task splits into independent chunks, spans several repos, or the user asks you to fan out. " +
-			"New work: list_projects for the folders you can work in, list_types for the kinds of session the user set up, spawn_agent with a focused, self-contained task, wait_for_agent, then get_output and get_diff to review and send_task for feedback. " +
+			"New work: list_projects for the folders you can work in, list_types for the kinds of session the user set up, spawn_agent with a focused, self-contained task and a short name, wait_for_agent, then get_output and get_diff to review and send_task for feedback. " +
 			"Run children in parallel when you can. When several work in the same repo at once, pass worktree: true so each gets its own branch, and name the branches in your report. " +
 			"A child can spawn its own children for a large chunk. " +
 			"Close each child with close_agent once its work is done and reviewed, and close all your children before you report back. " +
 			"Review loop: when a child finishes, review_agent on it spawns a read-only reviewer of its changes; wait_for_agent on the reviewer, forward its findings to the child with send_task, and repeat until the review is clean. " +
 			"When a child you are not waiting on finishes or needs input, cockpit types a [cockpit] line into your pane; read it with get_output. " +
-			"Existing agents: list_agents to pick an idle one, then send_task.",
+			"Existing agents: list_agents to pick an idle one, then send_task. " +
+			"Every tool takes an agent's name; call children by their names when you talk to the user, not by pane ids.",
 	})
 	addTool(s, &mcp.Tool{
 		Name:        "list_projects",
@@ -72,11 +73,11 @@ func newServer() *mcp.Server {
 	}, listTypes)
 	addTool(s, &mcp.Tool{
 		Name:        "spawn_agent",
-		Description: "Start a new child agent in a project or directory with a first task. Pass type to use a session type from list_types, e.g. ticket with a ticket to work on a bug, task or investigation from your tracker. Children can spawn their own children (nesting depth is capped). Pass worktree: true when several agents work in one repo. Returns its pane id; follow with wait_for_agent, review with get_output and get_diff, and close it with close_agent once its work is done.",
+		Description: "Start a new child agent in a project or directory with a first task. Pass type to use a session type from list_types, e.g. ticket with a ticket to work on a bug, task or investigation from your tracker. Children can spawn their own children (nesting depth is capped). Pass worktree: true when several agents work in one repo. Returns its name; follow with wait_for_agent, review with get_output and get_diff, and close it with close_agent once its work is done.",
 	}, spawnAgent)
 	addTool(s, &mcp.Tool{
 		Name:        "list_agents",
-		Description: "List coding agents (claude-code, codex, opencode) running in tmux panes, with their repo cwd, mode, parent pane and status (working, needs_input, done, idle). Use the pane id with the other tools. Prefer agents that are done or idle; don't send to a working agent.",
+		Description: "List coding agents (claude-code, codex, opencode) running in tmux panes, with their name, repo cwd, mode, parent and status (working, needs_input, done, idle). Use the name with the other tools. Prefer agents that are done or idle; don't send to a working agent.",
 	}, listAgents)
 	addTool(s, &mcp.Tool{
 		Name:        "send_task",

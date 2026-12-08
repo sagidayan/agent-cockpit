@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -49,10 +50,7 @@ func Report(prev, cur state.Agent) error {
 }
 
 func report(a state.Agent, label string) string {
-	who := a.Pane
-	if label != "" {
-		who += " (" + label + ")"
-	}
+	who := cmp.Or(label, a.Pane)
 	msg := strings.TrimRight(notify.Summary(a.Message), ".")
 	if msg != "" {
 		msg = ": " + msg

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -20,26 +21,27 @@ const (
 	diffLimit    = 50_000
 )
 
-type paneArgs struct {
-	Pane string `json:"pane" jsonschema:"tmux pane id from list_agents, e.g. %12"`
+type agentArgs struct {
+	Agent string `json:"agent" jsonschema:"agent name from list_agents, e.g. auth-tests (a pane id like %12 also works)"`
 }
 
 type sendArgs struct {
-	Pane   string `json:"pane" jsonschema:"tmux pane id from list_agents, e.g. %12"`
+	Agent  string `json:"agent" jsonschema:"agent name from list_agents, e.g. auth-tests (a pane id like %12 also works)"`
 	Prompt string `json:"prompt" jsonschema:"the task to give the agent"`
 }
 
 type waitArgs struct {
-	Pane           string `json:"pane" jsonschema:"tmux pane id from list_agents, e.g. %12"`
+	Agent          string `json:"agent" jsonschema:"agent name from list_agents, e.g. auth-tests (a pane id like %12 also works)"`
 	TimeoutSeconds int    `json:"timeout_seconds,omitempty" jsonschema:"max seconds to wait (default 300, max 1800)"`
 }
 
 type outputArgs struct {
-	Pane  string `json:"pane" jsonschema:"tmux pane id from list_agents, e.g. %12"`
+	Agent string `json:"agent" jsonschema:"agent name from list_agents, e.g. auth-tests (a pane id like %12 also works)"`
 	Lines int    `json:"lines,omitempty" jsonschema:"terminal lines to capture (default 100)"`
 }
 
 type agentInfo struct {
+	Name       string       `json:"name"`
 	Pane       string       `json:"pane"`
 	Kind       string       `json:"kind"`
 	Session    string       `json:"session"`
@@ -58,15 +60,16 @@ type agentList struct {
 	Agents []agentInfo `json:"agents"`
 }
 
-func toInfo(l agents.Live) agentInfo {
+func toInfo(l agents.Live, live []agents.Live) agentInfo {
 	info := agentInfo{
+		Name:       l.Name(),
 		Pane:       l.Pane.ID,
 		Kind:       l.Kind,
 		Session:    l.Session,
 		WindowName: l.WindowName,
 		Cwd:        l.Pane.Cwd,
 		Mode:       l.Mode,
-		Parent:     l.Parent,
+		Parent:     parentName(l, live),
 		Status:     l.Status,
 		Message:    truncate(l.Message, messageLimit),
 		UpdatedAt:  l.UpdatedAt,
@@ -77,21 +80,28 @@ func toInfo(l agents.Live) agentInfo {
 	return info
 }
 
-func find(pane string) (agents.Live, error) {
-	live, err := agents.List()
-	if err != nil {
-		return agents.Live{}, err
+func parentName(l agents.Live, live []agents.Live) string {
+	if i := slices.IndexFunc(live, func(p agents.Live) bool { return p.ID == l.Parent }); i >= 0 {
+		return live[i].Name()
 	}
-	return pick(live, pane)
+	return l.Parent
 }
 
-func pick(live []agents.Live, pane string) (agents.Live, error) {
-	for _, l := range live {
-		if l.Pane.ID == pane {
-			return l, nil
-		}
+func find(target string) (agents.Live, []agents.Live, error) {
+	live, err := agents.List()
+	if err != nil {
+		return agents.Live{}, nil, err
 	}
-	return agents.Live{}, fmt.Errorf("unknown pane %q: no tracked agent there, call list_agents for valid pane ids", pane)
+	l, err := pick(live, target)
+	return l, live, err
+}
+
+func pick(live []agents.Live, target string) (agents.Live, error) {
+	l, err := control.Match(live, target)
+	if err != nil {
+		return agents.Live{}, fmt.Errorf("%w: call list_agents for agent names", err)
+	}
+	return l, nil
 }
 
 func text(s string) *mcp.CallToolResult {
@@ -105,7 +115,7 @@ func listAgents(_ context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.Cal
 	}
 	out := agentList{Agents: make([]agentInfo, 0, len(live))}
 	for _, l := range live {
-		info := toInfo(l)
+		info := toInfo(l, live)
 		info.TreeCost = agents.TreeCost(live, l)
 		out.Agents = append(out.Agents, info)
 	}
@@ -113,7 +123,7 @@ func listAgents(_ context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.Cal
 }
 
 func sendTask(_ context.Context, _ *mcp.CallToolRequest, in sendArgs) (*mcp.CallToolResult, agentInfo, error) {
-	l, err := find(in.Pane)
+	l, live, err := find(in.Agent)
 	if err != nil {
 		return nil, agentInfo{}, err
 	}
@@ -121,15 +131,15 @@ func sendTask(_ context.Context, _ *mcp.CallToolRequest, in sendArgs) (*mcp.Call
 		return nil, agentInfo{}, err
 	}
 	l.Status, l.Prompt, l.Message, l.Paused = state.Working, in.Prompt, "", false
-	return nil, toInfo(l), nil
+	return nil, toInfo(l, live), nil
 }
 
 func waitForAgent(ctx context.Context, _ *mcp.CallToolRequest, in waitArgs) (*mcp.CallToolResult, agentInfo, error) {
-	l, err := find(in.Pane)
+	l, live, err := find(in.Agent)
 	if err != nil {
 		return nil, agentInfo{}, err
 	}
-	defer control.Waiting(in.Pane, os.Getenv("TMUX_PANE"))()
+	defer control.Waiting(l.ID, os.Getenv("TMUX_PANE"))()
 	deadline := time.After(time.Duration(waitSeconds(in.TimeoutSeconds)) * time.Second)
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -138,15 +148,15 @@ func waitForAgent(ctx context.Context, _ *mcp.CallToolRequest, in waitArgs) (*mc
 		case <-ctx.Done():
 			return nil, agentInfo{}, ctx.Err()
 		case <-deadline:
-			return nil, toInfo(l), nil
+			return nil, toInfo(l, live), nil
 		case <-tick.C:
 		}
-		if l.Agent, err = state.Load(in.Pane); err != nil {
+		if l.Agent, err = state.Load(l.ID); err != nil {
 			return nil, agentInfo{}, err
 		}
 		l.Agent = agents.Current(l.Agent)
 	}
-	return nil, toInfo(l), nil
+	return nil, toInfo(l, live), nil
 }
 
 func waitSeconds(requested int) int {
@@ -157,7 +167,7 @@ func waitSeconds(requested int) int {
 }
 
 func getOutput(_ context.Context, _ *mcp.CallToolRequest, in outputArgs) (*mcp.CallToolResult, any, error) {
-	l, err := find(in.Pane)
+	l, _, err := find(in.Agent)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -165,25 +175,25 @@ func getOutput(_ context.Context, _ *mcp.CallToolRequest, in outputArgs) (*mcp.C
 	if lines <= 0 {
 		lines = 100
 	}
-	screen, err := tmux.Capture(in.Pane, lines)
+	screen, err := tmux.Capture(l.ID, lines)
 	if err != nil {
 		return nil, nil, err
 	}
 	return text(fmt.Sprintf("status: %s\n\nlast message:\n%s\n\npane output:\n%s", l.Status, l.Message, screen)), nil, nil
 }
 
-func getDiff(_ context.Context, _ *mcp.CallToolRequest, in paneArgs) (*mcp.CallToolResult, any, error) {
+func getDiff(_ context.Context, _ *mcp.CallToolRequest, in agentArgs) (*mcp.CallToolResult, any, error) {
 	live, err := agents.List()
 	if err != nil {
 		return nil, nil, err
 	}
-	l, err := pick(live, in.Pane)
+	l, err := pick(live, in.Agent)
 	if err != nil {
 		return nil, nil, err
 	}
 	diff := changes.Diff(l, live)
 	if diff == "" {
-		return text("no changes found in the repos " + in.Pane + " or its children touched"), nil, nil
+		return text("no changes found in the repos " + l.Name() + " or its children touched"), nil, nil
 	}
 	return text(truncate(changes.Summary(diff)+diff, diffLimit)), nil, nil
 }

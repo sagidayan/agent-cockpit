@@ -12,12 +12,12 @@ import (
 	"github.com/sagidayan/agent-cockpit/internal/control"
 )
 
-func closeAgent(_ context.Context, _ *mcp.CallToolRequest, in paneArgs) (*mcp.CallToolResult, any, error) {
+func closeAgent(_ context.Context, _ *mcp.CallToolRequest, in agentArgs) (*mcp.CallToolResult, any, error) {
 	live, err := agents.List()
 	if err != nil {
 		return nil, nil, err
 	}
-	tree, err := closable(live, in.Pane, os.Getenv("TMUX_PANE"))
+	tree, err := closable(live, in.Agent, os.Getenv("TMUX_PANE"))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -27,7 +27,7 @@ func closeAgent(_ context.Context, _ *mcp.CallToolRequest, in paneArgs) (*mcp.Ca
 		if err != nil {
 			return nil, nil, err
 		}
-		closed = append(closed, a.ID)
+		closed = append(closed, a.Name())
 		if note != "" {
 			notes = append(notes, note)
 		}
@@ -35,15 +35,13 @@ func closeAgent(_ context.Context, _ *mcp.CallToolRequest, in paneArgs) (*mcp.Ca
 	return text(strings.Join(append([]string{"closed " + strings.Join(closed, ", ")}, notes...), "\n")), nil, nil
 }
 
-func closable(live []agents.Live, pane, caller string) ([]agents.Live, error) {
-	for _, a := range live {
-		if a.ID != pane {
-			continue
-		}
-		if caller == "" || a.Parent != caller {
-			return nil, fmt.Errorf("%s is not your child agent; you can only close agents you spawned", pane)
-		}
-		return agents.Subtree(live, a), nil
+func closable(live []agents.Live, target, caller string) ([]agents.Live, error) {
+	a, err := pick(live, target)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("no agent in pane %s", pane)
+	if caller == "" || a.Parent != caller {
+		return nil, fmt.Errorf("%s is not your child agent; you can only close agents you spawned", a.Name())
+	}
+	return agents.Subtree(live, a), nil
 }

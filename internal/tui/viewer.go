@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"os"
 
 	"github.com/sagidayan/agent-cockpit/internal/tmux"
@@ -32,7 +33,10 @@ func (v *viewer) show(p tmux.Pane) error {
 	if v == nil || v.viewing == p.ID {
 		return nil
 	}
-	if err := v.restore(); err != nil || p.Session != tmux.Session {
+	if p.Session != tmux.Session {
+		return v.hide()
+	}
+	if err := v.restore(); err != nil {
 		return err
 	}
 	if err := v.ensureSlot(); err != nil {
@@ -40,7 +44,6 @@ func (v *viewer) show(p tmux.Pane) error {
 	}
 	claim(p)
 	if err := tmux.Swap(p.ID, v.slot); err != nil {
-		v.slot = ""
 		return err
 	}
 	v.viewing, v.home = p.ID, p
@@ -48,7 +51,7 @@ func (v *viewer) show(p tmux.Pane) error {
 }
 
 func (v *viewer) ensureSlot() error {
-	if v.slot != "" {
+	if v.slot != "" && tmux.Exists(v.slot) {
 		return nil
 	}
 	slot, err := tmux.SplitRight(v.self, viewerWidth, slotCommand)
@@ -135,13 +138,22 @@ func (v *viewer) giveBack() {
 	v.borrowed = ""
 }
 
+func (v *viewer) hide() error {
+	if v == nil {
+		return nil
+	}
+	err := v.restore()
+	if v.slot != "" && tmux.Exists(v.slot) {
+		err = errors.Join(err, tmux.Kill(v.slot))
+	}
+	v.slot = ""
+	return err
+}
+
 func (v *viewer) close() {
 	if v == nil {
 		return
 	}
 	v.giveBack()
-	_ = v.restore()
-	if v.slot != "" {
-		_ = tmux.Kill(v.slot)
-	}
+	_ = v.hide()
 }

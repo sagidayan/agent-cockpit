@@ -50,6 +50,11 @@ func Owned(target string) bool {
 	return err == nil && ours(p)
 }
 
+func Exists(pane string) bool {
+	_, err := describe(pane)
+	return err == nil
+}
+
 func ours(p paneInfo) bool {
 	_, own := owned.Load(p.id)
 	inCockpit := slices.Contains(strings.Split(p.windowSessions, ","), Session)

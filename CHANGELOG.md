@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Children have names instead of pane ids. `spawn_agent` takes a `name` (default: the ticket or project, with a number added if taken), every MCP tool takes that name, and the parent gets `[cockpit] child auth-tests is done`. Pane ids still work.
+- `:kill` no longer leaves an empty viewer pane in the dashboard when the next agent can't be shown there.
+
 ## v0.0.9
 
 - Your own session types: `:type` opens a wizard for a name, description, what it starts from, agent, whether it leads, a system prompt and a first message, saved as a Markdown file in `~/.config/agent-cockpit/types/`. `:type edit` and `:type rm` change or delete one. Cockpit wraps your prompts with its own (lead instructions, ticket and PR reading).

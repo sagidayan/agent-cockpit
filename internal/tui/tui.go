@@ -174,7 +174,9 @@ func (m model) selected() (agents.Live, bool) {
 func (m model) showSelected() model {
 	if a, ok := m.selected(); ok {
 		m.actionErr = m.view.show(a.Pane)
+		return m
 	}
+	m.actionErr = m.view.hide()
 	return m
 }
 

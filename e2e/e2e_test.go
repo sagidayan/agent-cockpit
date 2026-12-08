@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,6 +74,38 @@ func TestViewerRestoresOnQuit(t *testing.T) {
 	require.Equal(t, []string{d}, e.panes(d))
 }
 
+func TestKillLeavesNoStraySlot(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		next      string
+		wantShown bool
+	}{
+		{name: "next agent is in the cockpit", next: "cockpit", wantShown: true},
+		{name: "next agent is in another session", next: "mine", wantShown: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			first := e.agent("cockpit")
+			next := e.agent(tc.next)
+			d := e.dashboard()
+			e.viewing(d, first)
+			e.keys(d, ":kill", "Enter")
+			e.keys(d, "y")
+			e.eventually(func() bool {
+				return !slices.Contains(strings.Fields(e.tmux("list-panes", "-a", "-F", "#{pane_id}")), first)
+			})
+			want := []string{d}
+			if tc.wantShown {
+				want = append(want, next)
+			}
+			e.eventually(func() bool { return slices.Equal(want, e.panes(d)) })
+		})
+	}
+}
+
 func TestGoToLinksAndUnlinks(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -127,14 +160,29 @@ func TestPauseAndResume(t *testing.T) {
 
 func TestChildReportReachesParent(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
-	parent := e.agent("cockpit")
-	child := e.agent("cockpit")
-	e.tmux("set-option", "-p", "-t", child, "@cockpit_parent", parent)
-	e.hook(parent, "SessionStart")
-	e.hook(child, "UserPromptSubmit", "prompt", "run the tests")
-	e.hook(child, "Stop", "last_assistant_message", "All tests pass")
-	e.showing(parent, "[cockpit] child "+child+" is done: All tests pass")
+	cases := []struct {
+		name  string
+		label string
+	}{
+		{name: "named child", label: "auth-tests"},
+		{name: "unnamed child"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			parent := e.agent("cockpit")
+			child := e.agent("cockpit")
+			e.tmux("set-option", "-p", "-t", child, "@cockpit_parent", parent)
+			if tc.label != "" {
+				e.tmux("set-option", "-p", "-t", child, "@cockpit_label", tc.label)
+			}
+			e.hook(parent, "SessionStart")
+			e.hook(child, "UserPromptSubmit", "prompt", "run the tests")
+			e.hook(child, "Stop", "last_assistant_message", "All tests pass")
+			e.showing(parent, "[cockpit] child "+cmp.Or(tc.label, child)+" is done: All tests pass")
+		})
+	}
 }
 
 func TestNewStartsALead(t *testing.T) {

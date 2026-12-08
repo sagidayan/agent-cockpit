@@ -29,22 +29,47 @@ func TestMatch(t *testing.T) {
 		want    string
 		wantErr string
 	}{
-		{"pane id", "%2", "%2", ""},
-		{"label case insensitive", "Billing Bug", "%1", ""},
-		{"window name", "web", "%3", ""},
-		{"ambiguous window name", "claude", "", "matches 2 agents"},
-		{"no match", "nope", "", "no agent matches"},
+		{name: "pane id", target: "%2", want: "%2"},
+		{name: "label case insensitive", target: "Billing Bug", want: "%1"},
+		{name: "window name", target: "web", want: "%3"},
+		{name: "ambiguous window name", target: "claude", wantErr: "matches 2 agents"},
+		{name: "no match", target: "nope", wantErr: "no agent matches"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			a, err := match(live, tc.target)
+			a, err := Match(live, tc.target)
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
 				return
 			}
 			require.NoError(t, err)
 			require.Equal(t, tc.want, a.ID)
+		})
+	}
+}
+
+func TestUniqueLabel(t *testing.T) {
+	t.Parallel()
+	live := []agents.Live{
+		{Pane: tmux.Pane{ID: "%1", Label: "api"}},
+		{Pane: tmux.Pane{ID: "%2", Label: "API-2"}},
+		{Pane: tmux.Pane{ID: "%3", WindowName: "web"}},
+	}
+	cases := []struct {
+		name string
+		base string
+		want string
+	}{
+		{name: "free", base: "auth-tests", want: "auth-tests"},
+		{name: "taken twice", base: "api", want: "api-3"},
+		{name: "window names do not count", base: "web", want: "web"},
+		{name: "spaces become hyphens", base: "review  web#7", want: "review-web#7"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, UniqueLabel(live, tc.base))
 		})
 	}
 }
@@ -154,9 +179,9 @@ func TestReport(t *testing.T) {
 		label string
 		want  string
 	}{
-		{"done with label", state.Agent{Pane: "%12", Status: state.Done, Message: "Fixed the **retry** bug."}, "billing", "[cockpit] child %12 (billing) is done: Fixed the retry bug. Read it with get_output / get_diff."},
-		{"needs input without label", state.Agent{Pane: "%3", Status: state.NeedsInput, Message: "Claude needs your permission to use Bash"}, "", "[cockpit] child %3 needs input: Claude needs your permission to use Bash. Read it with get_output and answer with send_task."},
-		{"done without message", state.Agent{Pane: "%4", Status: state.Done}, "", "[cockpit] child %4 is done. Read it with get_output / get_diff."},
+		{name: "done with label", a: state.Agent{Pane: "%12", Status: state.Done, Message: "Fixed the **retry** bug."}, label: "billing", want: "[cockpit] child billing is done: Fixed the retry bug. Read it with get_output / get_diff."},
+		{name: "needs input without label", a: state.Agent{Pane: "%3", Status: state.NeedsInput, Message: "Claude needs your permission to use Bash"}, want: "[cockpit] child %3 needs input: Claude needs your permission to use Bash. Read it with get_output and answer with send_task."},
+		{name: "done without message", a: state.Agent{Pane: "%4", Status: state.Done}, want: "[cockpit] child %4 is done. Read it with get_output / get_diff."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

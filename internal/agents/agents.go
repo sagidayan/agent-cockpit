@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"slices"
 	"sort"
 	"strconv"
@@ -21,6 +22,10 @@ type Live struct {
 	HasStats   bool
 	MCPDown    bool
 	OverBudget bool
+}
+
+func (l Live) Name() string {
+	return cmp.Or(l.Label, l.WindowName, l.ID)
 }
 
 func List() ([]Live, error) {

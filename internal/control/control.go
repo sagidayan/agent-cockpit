@@ -160,10 +160,10 @@ func Find(target string) (agents.Live, error) {
 	if err != nil {
 		return agents.Live{}, err
 	}
-	return match(live, target)
+	return Match(live, target)
 }
 
-func match(live []agents.Live, target string) (agents.Live, error) {
+func Match(live []agents.Live, target string) (agents.Live, error) {
 	for _, by := range []func(a agents.Live) bool{
 		func(a agents.Live) bool { return a.ID == target },
 		func(a agents.Live) bool { return strings.EqualFold(a.Label, target) },
@@ -185,6 +185,18 @@ func match(live []agents.Live, target string) (agents.Live, error) {
 		}
 	}
 	return agents.Live{}, fmt.Errorf("no agent matches %q", target)
+}
+
+func UniqueLabel(live []agents.Live, base string) string {
+	base = strings.Join(strings.Fields(base), "-")
+	taken := func(name string) bool {
+		return slices.ContainsFunc(live, func(a agents.Live) bool { return strings.EqualFold(a.Label, name) })
+	}
+	name := base
+	for n := 2; taken(name); n++ {
+		name = fmt.Sprintf("%s-%d", base, n)
+	}
+	return name
 }
 
 func Send(a agents.Live, text string) error {
