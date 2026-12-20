@@ -12,8 +12,9 @@ import (
 const mcpGrace = 30 * time.Second
 
 var (
-	mcpKinds = []string{"claude", "opencode"}
-	helpers  = []string{"daemon", "bg-spare", "bg-pty-host"}
+	mcpKinds   = []string{"claude", "opencode"}
+	mcpServers = []string{"agent-cockpit", "agc", "cockpit"}
+	helpers    = []string{"daemon", "bg-spare", "bg-pty-host"}
 )
 
 type process struct {
@@ -68,12 +69,12 @@ func mcpDown(kind, pid string, procs map[string]process) bool {
 		if !descends(p, pid, procs) {
 			continue
 		}
-		switch command(proc.args) {
-		case "cockpit":
+		switch name := command(proc.args); {
+		case slices.Contains(mcpServers, name):
 			if len(proc.args) > 1 && proc.args[1] == "mcp" {
 				return false
 			}
-		case kind:
+		case name == kind:
 			agentAge = max(agentAge, proc.age)
 		}
 	}

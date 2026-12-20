@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fix a false "⚠ MCP down" on every claude and opencode agent since the rename: the check now recognizes `agent-cockpit mcp` and `agc mcp` servers.
+
 ## v0.0.11
 
 - The command is now `agent-cockpit`, with a short `agc` link, so it doesn't clash with [Cockpit](https://cockpit-project.org/) on Linux servers. `cockpit` still works until v0.0.13 and prints a note. Run `agc init` once so the hooks and MCP server point at the new binary.

@@ -13,10 +13,10 @@ func TestElapsed(t *testing.T) {
 		in   string
 		want time.Duration
 	}{
-		{"00:05", 5 * time.Second},
-		{"12:34", 12*time.Minute + 34*time.Second},
-		{"01:00:00", time.Hour},
-		{"2-03:04:05", 2*24*time.Hour + 3*time.Hour + 4*time.Minute + 5*time.Second},
+		{in: "00:05", want: 5 * time.Second},
+		{in: "12:34", want: 12*time.Minute + 34*time.Second},
+		{in: "01:00:00", want: time.Hour},
+		{in: "2-03:04:05", want: 2*24*time.Hour + 3*time.Hour + 4*time.Minute + 5*time.Second},
 	}
 	for _, tc := range cases {
 		require.Equal(t, tc.want, elapsed(tc.in), tc.in)
@@ -46,6 +46,13 @@ func TestMCPDown(t *testing.T) {
   900     1   10:00 /usr/local/bin/node /usr/local/bin/claude
   901   900   09:59 /Users/me/bin/cockpit mcp
   950     1   10:00 node /Users/me/.npm-global/bin/claude --resume abc
+ 1000     1   10:00 claude
+ 1001  1000   09:59 /usr/local/bin/agent-cockpit mcp
+ 1100     1   10:00 opencode
+ 1101  1100   09:59 opencode serve --stdio
+ 1102  1101   09:58 /home/me/.local/bin/agc mcp
+ 1200     1   10:00 claude
+ 1201  1200   00:05 agc recap
 `)
 	cases := []struct {
 		name string
@@ -53,17 +60,20 @@ func TestMCPDown(t *testing.T) {
 		pid  string
 		want bool
 	}{
-		{"claude with its server", "claude", "100", false},
-		{"claude without a server", "claude", "200", true},
-		{"claude still starting", "claude", "300", false},
-		{"opencode server as a grandchild", "opencode", "400", false},
-		{"agent exited to the shell", "claude", "500", false},
-		{"unchecked kind", "codex", "600", false},
-		{"only a spare session of the claude daemon has a server", "claude", "700", true},
-		{"opencode without a server", "opencode", "800", true},
-		{"npm claude with its server", "claude", "900", false},
-		{"npm claude without a server", "claude", "950", true},
-		{"unknown pane pid", "claude", "", false},
+		{name: "claude with its server", kind: "claude", pid: "100", want: false},
+		{name: "claude without a server", kind: "claude", pid: "200", want: true},
+		{name: "claude still starting", kind: "claude", pid: "300", want: false},
+		{name: "opencode server as a grandchild", kind: "opencode", pid: "400", want: false},
+		{name: "agent exited to the shell", kind: "claude", pid: "500", want: false},
+		{name: "unchecked kind", kind: "codex", pid: "600", want: false},
+		{name: "only a spare session of the claude daemon has a server", kind: "claude", pid: "700", want: true},
+		{name: "opencode without a server", kind: "opencode", pid: "800", want: true},
+		{name: "npm claude with its server", kind: "claude", pid: "900", want: false},
+		{name: "npm claude without a server", kind: "claude", pid: "950", want: true},
+		{name: "claude with an agent-cockpit server", kind: "claude", pid: "1000", want: false},
+		{name: "opencode with an agc server", kind: "opencode", pid: "1100", want: false},
+		{name: "agc running another command is not a server", kind: "claude", pid: "1200", want: true},
+		{name: "unknown pane pid", kind: "claude", pid: "", want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
