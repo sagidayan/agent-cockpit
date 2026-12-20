@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.0.12
 
 - Fix a false "⚠ MCP down" on every claude and opencode agent since the rename: the check now recognizes `agent-cockpit mcp` and `agc mcp` servers.
 
