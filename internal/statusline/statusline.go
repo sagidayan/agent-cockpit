@@ -85,6 +85,6 @@ func passthrough(data []byte) error {
 
 func logErr(err error) {
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "cockpit statusline:", err)
+		fmt.Fprintln(os.Stderr, "agc statusline:", err)
 	}
 }

@@ -367,6 +367,15 @@ func Names(pane string) (label, window string, err error) {
 	return label, window, nil
 }
 
+func Size(pane string) (width, height int, err error) {
+	out, err := run("display-message", "-p", "-t", pane, "#{pane_width} #{pane_height}")
+	if err != nil {
+		return 0, 0, err
+	}
+	_, err = fmt.Sscan(out, &width, &height)
+	return width, height, err
+}
+
 func Respawn(pane, dir, command string) error {
 	_, err := run("respawn-pane", "-k", "-t", pane, "-c", dir, command)
 	return err

@@ -3,7 +3,6 @@ package tui
 import (
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -13,28 +12,6 @@ import (
 	"github.com/sagidayan/agent-cockpit/internal/state"
 	"github.com/sagidayan/agent-cockpit/internal/tmux"
 )
-
-func TestAge(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name string
-		d    time.Duration
-		want string
-	}{
-		{"seconds", 42 * time.Second, "42s"},
-		{"minutes", 5*time.Minute + 30*time.Second, "5m"},
-		{"hours", 3*time.Hour + 59*time.Minute, "3h"},
-		{"days", 50 * time.Hour, "2d"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			if got := age(tc.d); got != tc.want {
-				t.Errorf("age(%v) = %q, want %q", tc.d, got, tc.want)
-			}
-		})
-	}
-}
 
 func TestName(t *testing.T) {
 	t.Parallel()

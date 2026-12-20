@@ -3,11 +3,10 @@ package install
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 )
 
 func Print(kind string) error {
-	exe, err := os.Executable()
+	exe, err := self()
 	if err != nil {
 		return err
 	}

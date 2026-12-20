@@ -18,6 +18,7 @@ import (
 	"github.com/sagidayan/agent-cockpit/internal/modes"
 	"github.com/sagidayan/agent-cockpit/internal/paths"
 	"github.com/sagidayan/agent-cockpit/internal/projects"
+	"github.com/sagidayan/agent-cockpit/internal/recap"
 	"github.com/sagidayan/agent-cockpit/internal/state"
 )
 
@@ -278,6 +279,8 @@ func (m model) listView(height int) string {
 		return box.Render(m.favoritesView())
 	case m.overlay == "closed":
 		return box.Render(m.closedView(height))
+	case m.overlay == "recap":
+		return box.Render(m.recapView(height))
 	case m.detail.open:
 		return box.Render(m.detailView())
 	case len(m.agents) == 0 && m.filter != "":
@@ -581,7 +584,7 @@ func (m model) helpRows() []string {
 		{"j/k ↑↓", "move"}, {"gg G", "first / last (also home/end)"}, {"J/K", "move the agent down / up the list (also pgdn/pgup)"}, {"1-9", "jump to agent"},
 		{"⏎ → l", "interact in viewer"}, {"i", "details: full prompt, reply, conversation (esc closes)"},
 		{"gt", "go to agent's window"}, {"d", "review the agent's diff in your editor"}, {"m", "hand the agent to cockpit (moves it into the cockpit session)"}, {"z", "pause / resume the agent and its children"}, {"Z", "pause everything working / resume all paused"}, {"space", "expand / collapse children"}, {"h ←", "collapse, or go to the parent"}, {"E", "expand / collapse all"}, {"s", "send a prompt"}, {"p", "answer a permission prompt"}, {"r", "label the agent"}, {"n", "new session"},
-		{"f", "toggle favorite"}, {"F", "favorites (resume old ones)"},
+		{"f", "toggle favorite"}, {"F", "favorites (resume old ones)"}, {"w", "recap: where every session is at"},
 		{"/", "filter"}, {"esc", "clear filter"}, {":", "command"}, {"R", "restore last sessions"},
 		{"x", "dismiss restore"}, {"?", "this help"}, {"q", "quit"},
 	}
@@ -835,6 +838,7 @@ var overlayKeys = map[string][][2]string{
 	"projects":  {{"esc", "close"}},
 	"favorites": {{"↑↓", "move"}, {"⏎", "open / resume"}, {"d", "remove"}, {"esc", "close"}},
 	"closed":    {{"↑↓", "move"}, {"⏎", "resume"}, {"d", "remove"}, {"esc", "close"}},
+	"recap":     {{"↑↓", "move"}, {"⏎", "jump to it / resume"}, {"esc", "close"}},
 }
 
 const reconnectHint = "MCP down: run :restart for a fresh server"
@@ -931,18 +935,5 @@ func since(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	return age(time.Since(t))
-}
-
-func age(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
-	default:
-		return fmt.Sprintf("%dd", int(d.Hours()/24))
-	}
+	return recap.Age(time.Since(t))
 }

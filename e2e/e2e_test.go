@@ -158,6 +158,25 @@ func TestPauseAndResume(t *testing.T) {
 	e.showing(agent, "You were paused from the cockpit dashboard")
 }
 
+func TestRecapShowsWhereSessionsAre(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	agent := e.agent("cockpit")
+	e.hook(agent, "UserPromptSubmit", "prompt", "fix the flaky test")
+	d := e.dashboard()
+	e.showing(d, "1 working")
+	e.viewing(d, agent)
+	e.keys(d, "w")
+	e.showing(d, "STILL RUNNING")
+	e.eventually(func() bool { return !slices.Contains(e.panes(d), agent) })
+	slot := slices.DeleteFunc(e.panes(d), func(p string) bool { return p == d })
+	require.Len(t, slot, 1)
+	e.showing(slot[0], "You asked")
+	e.showing(slot[0], "fix the flaky test")
+	e.keys(d, "Escape")
+	e.viewing(d, agent)
+}
+
 func TestChildReportReachesParent(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

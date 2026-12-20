@@ -29,7 +29,7 @@ func (m model) restoreAll() (model, tea.Cmd) {
 		return m, nil
 	}
 	if m.view == nil {
-		m.actionErr = errors.New("run cockpit inside tmux to restore sessions")
+		m.actionErr = errors.New("run agc inside tmux to restore sessions")
 		return m, nil
 	}
 	entries := m.restorable

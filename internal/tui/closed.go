@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sagidayan/agent-cockpit/internal/paths"
+	"github.com/sagidayan/agent-cockpit/internal/recap"
 	"github.com/sagidayan/agent-cockpit/internal/snapshot"
 	"github.com/sagidayan/agent-cockpit/internal/state"
 )
@@ -59,7 +60,7 @@ func (m model) resumeClosed(c state.Closed) (tea.Model, tea.Cmd) {
 	case missing != nil:
 		m.actionErr = errors.New(paths.Contract(c.Dir) + " no longer exists")
 	case m.view == nil:
-		m.actionErr = errors.New("run cockpit inside tmux to resume sessions")
+		m.actionErr = errors.New("run agc inside tmux to resume sessions")
 	default:
 		m.actionErr = state.RemoveClosed(c)
 		return m, restore([]snapshot.Entry{{Kind: c.Kind, Dir: c.Dir, Name: c.Name, Label: c.Label, SessionID: c.SessionID, Mode: c.Mode, Lead: c.Lead}})
@@ -95,7 +96,7 @@ func (m model) closedRows(i int, c state.Closed) []string {
 	if c.CostUSD > 0 {
 		meta = append(meta, withIcon(icons.cost, fmt.Sprintf("%.2f", c.CostUSD)))
 	}
-	meta = append(meta, "closed "+age(time.Since(c.ClosedAt))+" ago")
+	meta = append(meta, "closed "+recap.Age(time.Since(c.ClosedAt))+" ago")
 	cursor, style := "   ", mutedStyle
 	if i == m.closedCursor {
 		cursor, style = " "+barStyle.Render("┃")+" ", nameStyle

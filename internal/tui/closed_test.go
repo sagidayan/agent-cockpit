@@ -16,9 +16,9 @@ func TestResumeClosed(t *testing.T) {
 		closed  state.Closed
 		wantErr string
 	}{
-		{"no session", state.Closed{Name: "w", Dir: dir}, "w has no session to resume"},
-		{"folder gone", state.Closed{SessionID: "s1", Dir: dir + "/gone"}, "no longer exists"},
-		{"outside tmux", state.Closed{SessionID: "s1", Dir: dir}, "run cockpit inside tmux"},
+		{name: "no session", closed: state.Closed{Name: "w", Dir: dir}, wantErr: "w has no session to resume"},
+		{name: "folder gone", closed: state.Closed{SessionID: "s1", Dir: dir + "/gone"}, wantErr: "no longer exists"},
+		{name: "outside tmux", closed: state.Closed{SessionID: "s1", Dir: dir}, wantErr: "run agc inside tmux"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

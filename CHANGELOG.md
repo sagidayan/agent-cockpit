@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The command is now `agent-cockpit`, with a short `agc` link, so it doesn't clash with [Cockpit](https://cockpit-project.org/) on Linux servers. `cockpit` still works until v0.0.13 and prints a note. Run `agc init` once so the hooks and MCP server point at the new binary.
+- `agc init` now installs the cockpit skill for Claude Code (`~/.claude/skills/cockpit/`) and keeps it up to date, saving a different existing one as `SKILL.md.bak`.
+- `make install` puts it where the OS expects: `~/.local/bin` on Linux, `/usr/local/bin` on macOS (with `sudo` if needed), or `PREFIX=...`. `make uninstall` removes it.
+- Recap: `w` in the dashboard, `:recap` or `agc recap` shows where every session is at, to start the day: what needs you, what is ready to review, what is still running, what is idle and what closed lately. Moving through it shows a brief of each session in the viewer (goal, done, where it is, next, plus its branch and changes), written by a small model and cached. `[recap] summarize = false` turns the briefs off.
+
 ## v0.0.10
 
 - Children have names instead of pane ids. `spawn_agent` takes a `name` (default: the ticket or project, with a number added if taken), every MCP tool takes that name, and the parent gets `[cockpit] child auth-tests is done`. Pane ids still work.

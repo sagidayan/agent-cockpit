@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -121,4 +122,30 @@ func git(dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("git %s in %s: %w", strings.Join(args, " "), dir, err)
 	}
 	return string(out), nil
+}
+
+type Place struct {
+	Branch      string
+	Base        string
+	Ahead       int
+	Uncommitted int
+}
+
+func Position(dir string) (Place, bool) {
+	branch, err := git(dir, "symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return Place{}, false
+	}
+	p := Place{Branch: strings.TrimSpace(branch)}
+	base, label := mergeBase(dir)
+	if base != "HEAD" && base != emptyTree {
+		p.Base = label
+		if n, err := git(dir, "rev-list", "--count", base+"..HEAD"); err == nil {
+			p.Ahead, _ = strconv.Atoi(strings.TrimSpace(n))
+		}
+	}
+	if status, err := git(dir, "status", "--porcelain"); err == nil {
+		p.Uncommitted = strings.Count(status, "\n")
+	}
+	return p, true
 }

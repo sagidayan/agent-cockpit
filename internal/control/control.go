@@ -16,6 +16,7 @@ import (
 	"github.com/sagidayan/agent-cockpit/internal/config"
 	"github.com/sagidayan/agent-cockpit/internal/launch"
 	"github.com/sagidayan/agent-cockpit/internal/paths"
+	"github.com/sagidayan/agent-cockpit/internal/recap"
 	"github.com/sagidayan/agent-cockpit/internal/snapshot"
 	"github.com/sagidayan/agent-cockpit/internal/state"
 	"github.com/sagidayan/agent-cockpit/internal/tmux"
@@ -359,7 +360,7 @@ func record(a agents.Live) state.Closed {
 	return state.Closed{
 		Name: a.WindowName, Label: a.Label, Kind: a.Kind, Dir: a.Pane.Cwd, Mode: a.Mode,
 		Parent: parentName(a.Parent), SessionID: a.SessionID, Message: a.Message,
-		Diff: diffSummary(a), CostUSD: agents.Spent(a), Lead: a.Pane.Lead, ClosedAt: time.Now(),
+		Diff: recap.OwnChanges(a), CostUSD: agents.Spent(a), Lead: a.Pane.Lead, ClosedAt: time.Now(),
 	}
 }
 
@@ -369,14 +370,6 @@ func parentName(pane string) string {
 	}
 	label, window, _ := tmux.Names(pane)
 	return cmp.Or(label, window)
-}
-
-func diffSummary(a agents.Live) string {
-	diff := changes.Diff(a, []agents.Live{a})
-	if diff == "" {
-		return ""
-	}
-	return strings.TrimSpace(strings.TrimPrefix(changes.Summary(diff), "# "))
 }
 
 func handOver(a agents.Live) {

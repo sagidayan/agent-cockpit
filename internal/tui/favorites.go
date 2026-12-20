@@ -74,7 +74,7 @@ func (m model) openFavorite(e snapshot.Entry) (tea.Model, tea.Cmd) {
 		}
 	}
 	if m.view == nil {
-		m.actionErr = fmt.Errorf("run cockpit inside tmux to resume sessions")
+		m.actionErr = fmt.Errorf("run agc inside tmux to resume sessions")
 		return m, nil
 	}
 	return m, restore([]snapshot.Entry{e})

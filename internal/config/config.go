@@ -18,6 +18,7 @@ type Config struct {
 	Editor Editor `toml:"editor"`
 	Spawn  Spawn  `toml:"spawn"`
 	Budget Budget `toml:"budget"`
+	Recap  Recap  `toml:"recap"`
 	Modes  []Mode `toml:"mode"`
 	Types  []Mode `toml:"type"`
 }
@@ -25,6 +26,11 @@ type Config struct {
 type Spawn struct {
 	MaxDepth     int  `toml:"max_depth"`
 	NotifyParent bool `toml:"notify_parent"`
+}
+
+type Recap struct {
+	Summarize bool   `toml:"summarize"`
+	Model     string `toml:"model"`
 }
 
 type Budget struct {
@@ -72,6 +78,7 @@ func Default() Config {
 		UI:     UI{Icons: true},
 		Editor: Editor{Command: "nvim", Width: "50%"},
 		Spawn:  Spawn{MaxDepth: 3, NotifyParent: true},
+		Recap:  Recap{Summarize: true, Model: "haiku"},
 	}
 }
 

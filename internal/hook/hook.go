@@ -37,7 +37,7 @@ var parsers = map[string]parser{
 func Run(kind string, args []string) error {
 	ev, err := parse(kind, args)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "cockpit hook:", err)
+		fmt.Fprintln(os.Stderr, "agc hook:", err)
 		return nil
 	}
 	if ev.deny != "" {
@@ -48,7 +48,7 @@ func Run(kind string, args []string) error {
 		return nil
 	}
 	if err := record(kind, pane, ev); err != nil {
-		fmt.Fprintln(os.Stderr, "cockpit hook:", err)
+		fmt.Fprintln(os.Stderr, "agc hook:", err)
 	}
 	return nil
 }

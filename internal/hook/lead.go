@@ -117,8 +117,10 @@ var readOnlyCommands = map[string]func(args []string) bool{
 	"go": func(args []string) bool {
 		return len(args) > 0 && slices.Contains([]string{"doc", "list", "env", "version"}, args[0])
 	},
-	"tmux":    readOnlyTmux,
-	"cockpit": readOnlyCockpit,
+	"tmux":          readOnlyTmux,
+	"agc":           readOnlyCockpit,
+	"agent-cockpit": readOnlyCockpit,
+	"cockpit":       readOnlyCockpit,
 }
 
 var findWrites = []string{"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
@@ -335,7 +337,7 @@ func readOnlyTmux(args []string) bool {
 
 func readOnlyCockpit(args []string) bool {
 	switch first(args, 0) {
-	case "list", "help", "version", "--help":
+	case "list", "recap", "help", "version", "--help":
 		return true
 	case "project":
 		return len(args) == 1 || args[1] == "list"

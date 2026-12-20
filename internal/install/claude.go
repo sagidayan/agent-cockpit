@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sagidayan/agent-cockpit/internal/config"
+	"github.com/sagidayan/agent-cockpit/skills"
 )
 
 var claudeEvents = []struct{ name, matcher string }{
@@ -120,5 +121,22 @@ func installClaude(exe string) error {
 		return err
 	}
 	done("MCP server registered (claude mcp, user scope)")
+	return installSkill()
+}
+
+func skillPath() string {
+	return filepath.Join(filepath.Dir(claudeSettingsPath()), "skills", "cockpit", "SKILL.md")
+}
+
+func installSkill() error {
+	path := skillPath()
+	old, err := readOptional(path)
+	if err != nil {
+		return err
+	}
+	if err := writeWithBackup(path, old, skills.Cockpit); err != nil {
+		return err
+	}
+	done("cockpit skill installed at " + path)
 	return nil
 }

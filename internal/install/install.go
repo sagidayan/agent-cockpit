@@ -26,7 +26,7 @@ var agents = []struct {
 
 func Run(args []string) error {
 	yes := len(args) > 0 && (args[0] == "-y" || args[0] == "--yes")
-	exe, err := os.Executable()
+	exe, err := self()
 	if err != nil {
 		return err
 	}
@@ -58,7 +58,7 @@ func Run(args []string) error {
 			fmt.Println("  ✗", err)
 		}
 	}
-	fmt.Println("\nDone. Restart running agents, then run `cockpit` inside tmux.")
+	fmt.Println("\nDone. Restart running agents, then run `agc` inside tmux.")
 	return nil
 }
 
@@ -136,4 +136,12 @@ func shellQuote(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func self() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(exe)
 }

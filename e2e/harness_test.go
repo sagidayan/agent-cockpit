@@ -27,6 +27,9 @@ tmux = false
 
 [editor]
 command = ""
+
+[recap]
+summarize = false
 `
 
 var bin string
@@ -50,7 +53,7 @@ func TestMain(m *testing.M) {
 }
 
 func build(dir string) error {
-	for out, pkg := range map[string]string{"cockpit": "../cmd/cockpit", "claude": "./testdata/fakeagent"} {
+	for out, pkg := range map[string]string{"agc": "../cmd/agent-cockpit", "claude": "./testdata/fakeagent"} {
 		if b, err := exec.Command("go", "build", "-o", filepath.Join(dir, out), pkg).CombinedOutput(); err != nil {
 			return fmt.Errorf("build %s: %w: %s", pkg, err, b)
 		}
@@ -146,7 +149,7 @@ func (e *env) environ(pane string) []string {
 }
 
 func (e *env) cockpit(args ...string) (string, error) {
-	cmd := exec.Command(filepath.Join(bin, "cockpit"), args...)
+	cmd := exec.Command(filepath.Join(bin, "agc"), args...)
 	cmd.Env = e.environ("")
 	out, err := cmd.CombinedOutput()
 	return string(out), err
@@ -160,7 +163,7 @@ func (e *env) hook(pane, event string, fields ...string) {
 	}
 	data, err := json.Marshal(in)
 	require.NoError(e.t, err)
-	cmd := exec.Command(filepath.Join(bin, "cockpit"), "hook", "claude")
+	cmd := exec.Command(filepath.Join(bin, "agc"), "hook", "claude")
 	cmd.Env = e.environ(pane)
 	cmd.Stdin = strings.NewReader(string(data))
 	out, err := cmd.CombinedOutput()
@@ -188,7 +191,7 @@ func (e *env) dashboard() string {
 	return e.window("work", "-e", "HOME="+e.home,
 		"-e", "XDG_STATE_HOME="+filepath.Join(e.home, ".local", "state"),
 		"-e", "XDG_CONFIG_HOME="+filepath.Join(e.home, ".config"),
-		"exec "+filepath.Join(bin, "cockpit"))
+		"exec "+filepath.Join(bin, "agc"))
 }
 
 func (e *env) keys(pane string, keys ...string) {

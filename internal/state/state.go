@@ -92,6 +92,16 @@ func SaveOrder(ids []string) error {
 	return write(filepath.Join(root(), "order.json"), ids)
 }
 
+func LoadRecapSeen() time.Time {
+	var t time.Time
+	_ = read(filepath.Join(root(), "recap.json"), &t)
+	return t
+}
+
+func SaveRecapSeen(t time.Time) error {
+	return write(filepath.Join(root(), "recap.json"), t)
+}
+
 func LoadGrouped() bool {
 	var on bool
 	_ = read(filepath.Join(root(), "group.json"), &on)
@@ -130,6 +140,10 @@ func RemoveClosed(c Closed) error {
 	defer unlock()
 	list := slices.DeleteFunc(LoadClosed(), func(x Closed) bool { return x.ClosedAt.Equal(c.ClosedAt) })
 	return write(closedPath(), list)
+}
+
+func RecapDir() string {
+	return filepath.Join(root(), "recap")
 }
 
 func Dir() string {

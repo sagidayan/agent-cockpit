@@ -335,3 +335,24 @@ func IsPrompt(s string) bool {
 	s = strings.TrimSpace(s)
 	return s != "" && !strings.HasPrefix(s, "<")
 }
+
+func Goal(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	r := bufio.NewReader(io.LimitReader(f, tailBytes))
+	for {
+		line, err := r.ReadBytes('\n')
+		var e entry
+		if json.Unmarshal(line, &e) == nil {
+			if msgs := messages(e); len(msgs) > 0 && msgs[0].Role == User {
+				return msgs[0].Text
+			}
+		}
+		if err != nil {
+			return ""
+		}
+	}
+}

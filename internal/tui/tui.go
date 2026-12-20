@@ -16,6 +16,7 @@ import (
 	"github.com/sagidayan/agent-cockpit/internal/control"
 	"github.com/sagidayan/agent-cockpit/internal/favorites"
 	"github.com/sagidayan/agent-cockpit/internal/projects"
+	"github.com/sagidayan/agent-cockpit/internal/recap"
 	"github.com/sagidayan/agent-cockpit/internal/snapshot"
 	"github.com/sagidayan/agent-cockpit/internal/state"
 	"github.com/sagidayan/agent-cockpit/internal/tmux"
@@ -76,6 +77,11 @@ type model struct {
 	helpTop        int
 	closed         []state.Closed
 	closedCursor   int
+	recap          []recap.Item
+	recapCursor    int
+	recapLoading   bool
+	recapCfg       config.Recap
+	briefs         map[string]briefState
 	grouped        bool
 	depth          map[string]int
 	expanded       map[string]bool
@@ -172,6 +178,13 @@ func (m model) selected() (agents.Live, bool) {
 }
 
 func (m model) showSelected() model {
+	if m.overlay == "recap" {
+		return m
+	}
+	if err := m.view.unpage(); err != nil {
+		m.actionErr = err
+		return m
+	}
 	if a, ok := m.selected(); ok {
 		m.actionErr = m.view.show(a.Pane)
 		return m
@@ -271,6 +284,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.notice = restoredNotice(msg.n)
 		}
 		return m, load
+	case recapMsg:
+		return m.setRecap(msg)
+	case briefMsg:
+		return m.setBrief(msg)
 	case detailMsg:
 		m = m.setDetail(msg)
 	case spawnedMsg:
@@ -291,6 +308,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.overlay == "closed" {
 			return m.updateClosed(msg)
+		}
+		if m.overlay == "recap" {
+			return m.updateRecap(msg)
 		}
 		if m.overlay == "help" {
 			return m.updateHelp(msg)
@@ -381,6 +401,8 @@ func (m model) updateList(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.toggleFavorite()
 	case "F":
 		return m.openFavorites(), nil
+	case "w":
+		return m.openRecap()
 	case "x":
 		return m.dismissRestore(), nil
 	case "esc":
@@ -540,7 +562,7 @@ func (m model) updateSpawn(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m model) startSpawn() (tea.Model, tea.Cmd) {
 	if m.view == nil {
-		m.actionErr = errors.New("run cockpit inside tmux to start sessions")
+		m.actionErr = errors.New("run agc inside tmux to start sessions")
 		return m, nil
 	}
 	req, err := m.form.request()

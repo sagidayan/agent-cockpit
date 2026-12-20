@@ -2,7 +2,10 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/sagidayan/agent-cockpit/internal/tmux"
 )
@@ -10,6 +13,7 @@ import (
 const (
 	viewerWidth = "70%"
 	slotCommand = `printf '\n  agent-cockpit viewer slot\n'; exec tail -f /dev/null`
+	pageCommand = `printf '\033[?25l'; cat %s; exec tail -f /dev/null`
 )
 
 type viewer struct {
@@ -18,6 +22,7 @@ type viewer struct {
 	viewing  string
 	home     tmux.Pane
 	borrowed string
+	paging   bool
 }
 
 func newViewer() *viewer {
@@ -48,6 +53,36 @@ func (v *viewer) show(p tmux.Pane) error {
 	}
 	v.viewing, v.home = p.ID, p
 	return nil
+}
+
+func (v *viewer) page(render func(width, height int) string) error {
+	if v == nil {
+		return nil
+	}
+	if err := v.restore(); err != nil {
+		return err
+	}
+	if err := v.ensureSlot(); err != nil {
+		return err
+	}
+	width, height, err := tmux.Size(v.slot)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(os.TempDir(), "agent-cockpit-page-"+strings.TrimPrefix(v.slot, "%")+".txt")
+	if err := os.WriteFile(path, []byte(render(width, height)), 0o600); err != nil {
+		return err
+	}
+	v.paging = true
+	return tmux.Respawn(v.slot, os.TempDir(), fmt.Sprintf(pageCommand, "'"+path+"'"))
+}
+
+func (v *viewer) unpage() error {
+	if v == nil || !v.paging {
+		return nil
+	}
+	v.paging = false
+	return tmux.Respawn(v.slot, os.TempDir(), slotCommand)
 }
 
 func (v *viewer) ensureSlot() error {
@@ -146,7 +181,7 @@ func (v *viewer) hide() error {
 	if v.slot != "" && tmux.Exists(v.slot) {
 		err = errors.Join(err, tmux.Kill(v.slot))
 	}
-	v.slot = ""
+	v.slot, v.paging = "", false
 	return err
 }
 

@@ -95,6 +95,25 @@ func TestConversation(t *testing.T) {
 	}
 }
 
+func TestGoal(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		lines []string
+		want  string
+	}{
+		{name: "first real prompt", lines: []string{meta, injected, prompt, reply, `{"type":"user","message":{"content":"and also this"}}`}, want: "fix the bug"},
+		{name: "no prompt", lines: []string{meta, reply}, want: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, Goal(write(t, t.TempDir(), "s", tc.lines...)))
+		})
+	}
+	require.Empty(t, Goal(filepath.Join(t.TempDir(), "missing.jsonl")))
+}
+
 func TestEdited(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

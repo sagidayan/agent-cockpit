@@ -16,6 +16,7 @@ import (
 var usages = map[string]string{
 	"new":     "new [--type code|hands-on|review|ticket|chat|NAME] [--agent claude|codex|opencode] [--project NAME | --dir DIR] [--url URL] [--ticket T] [--name N] [--label L] [--prompt TASK] [--worktree]",
 	"list":    "list [--json]",
+	"recap":   "recap",
 	"send":    "send TARGET TEXT... (TEXT - reads stdin)",
 	"stop":    "stop TARGET",
 	"kill":    "kill TARGET",
@@ -29,6 +30,7 @@ var usages = map[string]string{
 var commands = map[string]func([]string) error{
 	"new":     newAgent,
 	"list":    list,
+	"recap":   recapCmd,
 	"send":    send,
 	"stop":    stop,
 	"kill":    kill,
@@ -47,7 +49,7 @@ func Has(cmd string) bool {
 func Run(cmd string, args []string) error {
 	err := commands[cmd](args)
 	if errors.Is(err, errUsage) {
-		return fmt.Errorf("usage: cockpit %s", usages[cmd])
+		return fmt.Errorf("usage: agc %s", usages[cmd])
 	}
 	return err
 }
@@ -69,7 +71,7 @@ func usageError(fs *flag.FlagSet, err error) error {
 	if errors.Is(err, flag.ErrHelp) {
 		return errUsage
 	}
-	return fmt.Errorf("%w\nusage: cockpit %s", err, usages[fs.Name()])
+	return fmt.Errorf("%w\nusage: agc %s", err, usages[fs.Name()])
 }
 
 func resolveDir(input string) (string, error) {

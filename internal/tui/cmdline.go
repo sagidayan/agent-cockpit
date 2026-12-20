@@ -56,6 +56,7 @@ func commands() []command {
 		{"closed", "", "list recently closed agents and resume them", cmdClosed},
 		{"group", "", "toggle grouping the list by project", cmdGroup},
 		{"help", "", "show keys and commands", cmdHelp},
+		{"recap", "", "where every session is at, to start the day (w)", cmdRecap},
 		{"quit", "", "quit cockpit", cmdQuit},
 	}
 }
@@ -214,7 +215,7 @@ func cmdNew(m model, args string) (model, tea.Cmd) {
 	}
 	dir, err := resolveDir(dir)
 	if err != nil || m.view == nil {
-		m.actionErr = cmp.Or(err, errors.New("run cockpit inside tmux to start sessions"))
+		m.actionErr = cmp.Or(err, errors.New("run agc inside tmux to start sessions"))
 		return m, nil
 	}
 	cfg, _ := config.Load()

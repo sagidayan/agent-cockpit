@@ -133,3 +133,34 @@ func TestRootAndNested(t *testing.T) {
 		})
 	}
 }
+
+func TestPosition(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, dir string)
+		want  Place
+	}{
+		{name: "on main", setup: func(*testing.T, string) {}, want: Place{Branch: "main", Base: "main"}},
+		{name: "branch with commits and edits", setup: func(t *testing.T, dir string) {
+			run(t, dir, "checkout", "-qb", "fix")
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "b.txt"), []byte("b\n"), 0o644))
+			run(t, dir, "add", ".")
+			run(t, dir, "commit", "-qm", "b")
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("two\n"), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "new.txt"), []byte("n\n"), 0o644))
+		}, want: Place{Branch: "fix", Base: "main", Ahead: 1, Uncommitted: 2}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := repo(t)
+			tc.setup(t, dir)
+			got, ok := Position(dir)
+			require.True(t, ok)
+			require.Equal(t, tc.want, got)
+		})
+	}
+	_, ok := Position(t.TempDir())
+	require.False(t, ok)
+}

@@ -8,36 +8,44 @@ TUI cockpit for running and steering Claude Code, Codex and OpenCode agents in t
 
 ## Install
 
-Download a binary for macOS or Linux (amd64 / arm64) from [Releases](https://github.com/sagidayan/agent-cockpit/releases), unpack it and put `cockpit` on your `PATH`:
+From a clone:
 
 ```sh
-tar -xzf cockpit_v0.0.1_darwin_arm64.tar.gz
-mv cockpit_v0.0.1_darwin_arm64/cockpit ~/bin/
+make install   # or: make init, which also runs agent-cockpit init
 ```
 
-Or with Go:
+It installs `agent-cockpit` with a short `agc` link, in `~/.local/bin` on Linux and `/usr/local/bin` on macOS (with `sudo` if that folder isn't writable). `make install PREFIX=~/.local` picks another place, and `make uninstall` removes it. It warns when the folder isn't on your `PATH` or an older `cockpit` binary is still around.
+
+Or download a binary for macOS or Linux (amd64 / arm64) from [Releases](https://github.com/sagidayan/agent-cockpit/releases) and put it on your `PATH`:
 
 ```sh
-go install github.com/sagidayan/agent-cockpit/cmd/cockpit@latest
-# or from a clone:
-make init   # install + cockpit init
+tar -xzf agent-cockpit_v0.0.11_darwin_arm64.tar.gz
+mv agent-cockpit_v0.0.11_darwin_arm64/agent-cockpit agent-cockpit_v0.0.11_darwin_arm64/agc /usr/local/bin/
 ```
 
-When upgrading on macOS, replace the binary (`mv`) rather than `cp` over it, or the kernel kills it for an invalid code signature. `cockpit version` prints the installed version.
+Or with Go (then add an `agc` link yourself if you want it):
 
-Other targets: `make build`, `make test`, `make e2e`, `make lint`, `make clean`.
+```sh
+go install github.com/sagidayan/agent-cockpit/cmd/agent-cockpit@latest
+```
+
+When upgrading on macOS, replace the binary (`mv`) rather than `cp` over it, or the kernel kills it for an invalid code signature. `agc version` prints the installed version.
+
+The command used to be called `cockpit`, which clashes with [Cockpit](https://cockpit-project.org/) on Linux servers. `make install` still adds a `cockpit` link that prints a note, until v0.0.13. Run `agc init` once after upgrading so the hooks and MCP server point at the new binary.
+
+Other targets: `make build`, `make uninstall`, `make test`, `make e2e`, `make lint`, `make clean`.
 
 Runs on macOS and Linux (Windows via WSL). Requires tmux.
 
 ## Setup
 
 ```sh
-cockpit init      # asks per agent; -y to accept all
+agc init      # asks per agent; -y to accept all
 ```
 
-For each installed agent it adds the status hooks (keeping your existing ones, with a `.bak` backup) and registers the `cockpit` MCP server. For claude it also routes `statusLine` through `cockpit statusline` to collect model, context, cost and lines changed - your own statusline command is saved in the config and keeps running as before. It also writes a default config. Safe to re-run. Run opencode with `--standalone` so cockpit can track it.
+For each installed agent it adds the status hooks (keeping your existing ones, with a `.bak` backup) and registers the `cockpit` MCP server. For claude it also routes `statusLine` through `agc statusline` to collect model, context, cost and lines changed - your own statusline command is saved in the config and keeps running as before - and installs the [cockpit skill](#skill). It also writes a default config. Safe to re-run. Run opencode with `--standalone` so cockpit can track it.
 
-To do it by hand instead, `cockpit setup <claude|codex|opencode>` prints the snippets.
+To do it by hand instead, `agc setup <claude|codex|opencode>` prints the snippets.
 
 The claude hooks and the opencode plugin also guard your tmux server from the agents' own shell commands. A command that would kill part of the default tmux server (`kill-server`, `kill-session`, `kill-window`, `kill-pane`, `respawn-pane`, `respawn-window`, `unlink-window`, including aliases and prefixes) is blocked before it runs, and the agent is told to use `tmux -L <name>` for test servers, or to ask you to run it. Everything else, and anything with `-L` or `-S`, runs as usual. It checks every command in pipelines, `&&`/`;` chains, subshells, `$(...)`, `env X=.. tmux` and `bash -c`, and when the tmux binary is only known at runtime (`$TMUX_BIN kill-server`) it still blocks `kill-server` and `kill-session`. Codex documents an equivalent `PreToolUse` hook, but cockpit doesn't install one for it yet since it hasn't been tested there.
 
@@ -45,16 +53,12 @@ MCP tools: `list_agents`, `list_projects`, `list_types`, `spawn_agent`, `send_ta
 
 ## Skill
 
-`skills/cockpit/SKILL.md` teaches an agent to drive cockpit from its shell: list agents, spawn, send, wait, review. It's useful in sessions where the MCP server isn't connected, and it carries the safety rules (never touch its own pane, confirm before acting on other agents). For Claude Code:
-
-```sh
-mkdir -p ~/.claude/skills && cp -r skills/cockpit ~/.claude/skills/
-```
+`skills/cockpit/SKILL.md` teaches an agent to drive cockpit from its shell: list agents, recap, spawn, send, wait, review. It's useful in sessions where the MCP server isn't connected, and it carries the safety rules (never touch its own pane, confirm before acting on other agents). `agc init` installs it for Claude Code at `~/.claude/skills/cockpit/` (or under `$CLAUDE_CONFIG_DIR`) and updates it on every run, keeping a different existing one as `SKILL.md.bak`.
 
 ## Use
 
 ```sh
-cockpit   # run inside tmux
+agc   # run inside tmux
 ```
 
 The dashboard runs where you start it, and agents run in the dedicated `cockpit` session. Cockpit only touches panes it manages: everything in the `cockpit` session, the agents it started (wherever they are shown), the dashboard with its viewer, agents you hand over with `m`, and agents that spawn children through it (so child reports reach them). Other panes in your sessions are read-only to it: agents you started yourself are listed, but cockpit won't send to, stop, kill, label, restart or view them until you press `m`. It never runs `kill-server` or `kill-session`.
@@ -84,6 +88,7 @@ The cockpit window splits into the agent list and a live viewer. Moving through 
 | `/` | filter the list live (name, repo, agent, status, prompt, reply); `esc` clears |
 | `:` | run a command (tab completes commands and directories, any unique prefix works) |
 | `f` / `F` | toggle favorite (★) / favorites list: `enter` jumps to a running one or resumes it, `d` removes |
+| `w` | [recap](#recap): where every session is at |
 | `R` / `x` | restore / dismiss sessions from last time |
 | `?` | help (`↑`/`↓`, `pgup`/`pgdn` or the mouse wheel scroll, `esc` closes) |
 | `q` | quit and restore all panes |
@@ -108,17 +113,18 @@ Commands:
 | `:!<cmd>` | run a command in the agent's directory in a popup |
 | `:restore` | restore sessions from last time |
 | `:fav`, `:favorites` | toggle favorite / open the favorites list |
-| `:closed` | the last 20 closed agents (from the dashboard, `cockpit kill` or `close_agent`) with their folder, parent, last reply, diff summary and cost: `enter` resumes the conversation, `d` removes |
+| `:recap` | same as `w`, see [Recap](#recap) |
+| `:closed` | the last 20 closed agents (from the dashboard, `agc kill` or `close_agent`) with their folder, parent, last reply, diff summary and cost: `enter` resumes the conversation, `d` removes |
 | `:group` | toggle a header per project or repo (worktrees join their repo) above its agents; your order is kept inside each group, `J`/`K` move within a group, and the setting is kept across restarts |
 | `:goto`, `:move`, `:help`, `:quit` | |
 
-A card with children shows its own cost and the tree total (`1.20 / tree 3.40`): itself plus all its descendants, including closed ones. The tree total is also `tree_cost_usd` in `list_agents` and `cockpit list --json`.
+A card with children shows its own cost and the tree total (`1.20 / tree 3.40`): itself plus all its descendants, including closed ones. The tree total is also `tree_cost_usd` in `list_agents` and `agc list --json`.
 
 Mouse: click a card to view it, double-click to interact, scroll to move through the list (needs `set -g mouse on` in tmux; hold shift to select text).
 
 Statuses: working, background (the turn ended but background tasks or scheduled wakeups are still pending), needs input, paused (only when cockpit paused it with `z`; an agent you interrupted yourself keeps its normal status, and typing a new prompt in a paused agent clears it), done, idle.
 
-A claude or opencode agent whose `cockpit mcp` server isn't running (30s after it started) shows **⚠ MCP down**, and the footer points at `:restart` (or `cockpit restart TARGET`), which relaunches the agent on the same session with a fresh server. It needs a recorded session id, which the hooks store once the agent has started. The server logs its start, exit and any tool panic to `~/.local/state/agent-cockpit/mcp.log`, rotated to `mcp.log.1` past 1 MiB. Codex isn't checked: by default it runs MCP servers under its shared background daemon, outside the agent's process tree.
+A claude or opencode agent whose `agc mcp` server isn't running (30s after it started) shows **⚠ MCP down**, and the footer points at `:restart` (or `agc restart TARGET`), which relaunches the agent on the same session with a fresh server. It needs a recorded session id, which the hooks store once the agent has started. The server logs its start, exit and any tool panic to `~/.local/state/agent-cockpit/mcp.log`, rotated to `mcp.log.1` past 1 MiB. Codex isn't checked: by default it runs MCP servers under its shared background daemon, outside the agent's process tree.
 
 When the cockpit pane loses focus its header dims and shows "viewer has focus". This needs `set -g focus-events on` in your tmux config.
 
@@ -127,25 +133,40 @@ When the cockpit pane loses focus its header dims and shows "viewer has focus". 
 Every action is also a subcommand, for scripts and other agents. `TARGET` is a pane id, label or window name.
 
 ```sh
-pane=$(cockpit new --project payments --label refunds --prompt "fix the flaky refund test")
-cockpit new --type review --url https://github.com/acme/payments-service/pull/42
-cockpit new --type ticket --project api --ticket SP-1234 --worktree
-cockpit new --type chat --prompt "what does SIGKILL (Code Signature Invalid) mean?"
-cockpit new --project payments --label refunds --worktree --prompt "..."   # own git worktree, see below
-cockpit list                      # children indented under their parent; or --json
-cockpit send refunds "also add a regression test"
-git diff | cockpit send %12 -     # - reads stdin
-cockpit stop refunds; cockpit kill refunds
-cockpit restart refunds           # relaunch in the same pane, resuming its session
-cockpit label %12 reviewer        # no text clears
-cockpit fav refunds               # toggle; `cockpit fav` lists, `fav resume 1`, `fav rm 1`
-cockpit restore                   # bring back agents from last time (with their children)
-cockpit project add payments ~/Development/payments-service
+pane=$(agc new --project payments --label refunds --prompt "fix the flaky refund test")
+agc new --type review --url https://github.com/acme/payments-service/pull/42
+agc new --type ticket --project api --ticket SP-1234 --worktree
+agc new --type chat --prompt "what does SIGKILL (Code Signature Invalid) mean?"
+agc new --project payments --label refunds --worktree --prompt "..."   # own git worktree, see below
+agc list                      # children indented under their parent; or --json
+agc recap                     # where every session is at, see Recap below
+agc send refunds "also add a regression test"
+git diff | agc send %12 -     # - reads stdin
+agc stop refunds; agc kill refunds
+agc restart refunds           # relaunch in the same pane, resuming its session
+agc label %12 reviewer        # no text clears
+agc fav refunds               # toggle; `agc fav` lists, `fav resume 1`, `fav rm 1`
+agc restore                   # bring back agents from last time (with their children)
+agc project add payments ~/Development/payments-service
 ```
 
 New agents always go to the dedicated detached `cockpit` tmux session, so your own sessions stay untouched. Agents running elsewhere still show up in the list, read-only until you hand them over with `m`.
 
 New sessions (TUI or CLI) open the configured editor in a pane to the left of the agent, in the agent's directory. It's skipped when the editor isn't installed, and closed together with the agent on `kill`.
+
+## Recap
+
+`w` (or `:recap`, or `agc recap`) shows where every session is at, for starting the day:
+
+- **needs you**: waiting for your input, over budget or MCP down
+- **ready to review**: not running, with uncommitted changes or commits not on the default branch
+- **still running**: working or in the background
+- **idle**: nothing to do and no changes
+- **closed lately**: closed in the last 24 hours, or since you last opened the recap if that was longer ago (say, after a weekend)
+
+Moving through the list shows a brief of the highlighted session in the viewer: its branch, how far ahead it is and its uncommitted files, then **Goal**, **Done**, **Where it is** and **Next**, and its changes. `enter` jumps to a running session or resumes a closed one. `agc recap` prints the same briefs.
+
+Briefs are written by `claude -p` with a small model (`[recap] model`, Haiku by default) from the session's first task, its last 40 messages (or its terminal for codex and opencode) and its git state. It runs without tools, MCP servers, settings or hooks, so a brief costs about a tenth of a cent. Briefs are cached and only rewritten once the session has moved on, so opening the recap again is instant. Until one is ready, and with `summarize = false`, the viewer shows the facts: the first task, your last ask and its last reply.
 
 ## Session types
 
@@ -161,7 +182,7 @@ A session type is a template for a new session: what it starts from, which agent
 
 ### Your own types
 
-`:type` opens a wizard in the dashboard: a name and a one-line description, what it starts from (a folder, a ticket, a PR, nothing or a disposable folder), the agent, whether it leads, its standing instructions (system prompt) and its first message. `:type edit <name>` changes one (a built-in one too, which saves an override), `:type rm <name>` deletes it. The new type shows up in the new-session wizard, in `cockpit new --type <name>`, and to leads through `list_types` and `spawn_agent`.
+`:type` opens a wizard in the dashboard: a name and a one-line description, what it starts from (a folder, a ticket, a PR, nothing or a disposable folder), the agent, whether it leads, its standing instructions (system prompt) and its first message. `:type edit <name>` changes one (a built-in one too, which saves an override), `:type rm <name>` deletes it. The new type shows up in the new-session wizard, in `agc new --type <name>`, and to leads through `list_types` and `spawn_agent`.
 
 Each type is a Markdown file in `~/.config/agent-cockpit/types/<name>.md` you can also edit by hand:
 
@@ -196,14 +217,14 @@ Favoriting or restoring an agent brings back its children too.
 
 ### Leads
 
-A `code` or `ticket` session you start (from the TUI, `:new` or `cockpit new`) is a **lead**: you talk to it, it holds the context and plans, and it hands the actual work to children with a self-contained brief. It reviews what they did (`get_diff`, `review_agent`) and reports back to you. Children it spawns are ordinary agents.
+A `code` or `ticket` session you start (from the TUI, `:new` or `agc new`) is a **lead**: you talk to it, it holds the context and plans, and it hands the actual work to children with a self-contained brief. It reviews what they did (`get_diff`, `review_agent`) and reports back to you. Children it spawns are ordinary agents.
 
 A lead does not change anything itself:
 
 - claude starts with `Edit`, `Write` and `NotebookEdit` disabled and the lead instructions in its system prompt; codex and opencode get them in the first prompt.
 - The cockpit hook limits a lead's shell to read-only commands: reading and searching files, `git log/diff/status/show`, `gh` and `jira` views, `kubectl get/describe/logs`, `gcloud ... list/describe`, `bq` selects and `curl` GETs. Writes, redirects to files, builds, tests and anything else are refused with a pointer to `spawn_agent`. OpenCode's `edit`, `write` and `patch` tools are refused too. Codex has no hook, so it only gets the instructions.
 
-Leads show a **lead** tag on their card and stay leads across `:restart`, restore and favorites. Use the `hands-on` type for a session that makes changes itself, or set `lead: false` on the `code` or `ticket` type with `:type edit`. Run `cockpit init` after upgrading so the hook covers the edit tools.
+Leads show a **lead** tag on their card and stay leads across `:restart`, restore and favorites. Use the `hands-on` type for a session that makes changes itself, or set `lead: false` on the `code` or `ticket` type with `:type edit`. Run `agc init` after upgrading so the hook covers the edit tools.
 
 ## New session wizard
 
@@ -227,11 +248,11 @@ A project's configured agent is used unless you picked one in the agent step.
 
 ## Worktrees
 
-A coding, hands-on or ticket agent can run in its own git worktree, so several agents can work on one repo in parallel without sharing a checkout. Use the wizard's worktree step, `cockpit new --worktree` or `spawn_agent` with `worktree: true`.
+A coding, hands-on or ticket agent can run in its own git worktree, so several agents can work on one repo in parallel without sharing a checkout. Use the wizard's worktree step, `agc new --worktree` or `spawn_agent` with `worktree: true`.
 
 The worktree is created at `<repo>-worktrees/<slug>` next to the main checkout, on a new `cockpit/<slug>` branch from the chosen folder's current HEAD. The slug comes from the label, else the session name, else the folder name. If the folder or branch already exists, `-2`, `-3`, ... is appended.
 
-Closing the agent (`:kill`, `cockpit kill` or `close_agent`) removes its worktree and deletes its branch when it has no uncommitted or untracked changes and no commits that aren't on another local branch. Otherwise both are kept and the result says so. `:clean` does the same for leftover cockpit worktrees with no live agent, in the repos of your projects and of running agents. Remove kept ones by hand once merged:
+Closing the agent (`:kill`, `agc kill` or `close_agent`) removes its worktree and deletes its branch when it has no uncommitted or untracked changes and no commits that aren't on another local branch. Otherwise both are kept and the result says so. `:clean` does the same for leftover cockpit worktrees with no live agent, in the repos of your projects and of running agents. Remove kept ones by hand once merged:
 
 ```sh
 git worktree remove ../payments-service-worktrees/refunds
@@ -240,7 +261,7 @@ git branch -d cockpit/refunds
 
 ## Restore
 
-While the dashboard runs, cockpit keeps `~/.local/state/agent-cockpit/snapshot.json` up to date with every agent (agent, directory, window name, label, conversation id, children, paused). An agent leaves it only when cockpit closes it (`:kill`, `cockpit kill`, `close_agent`), when you dismiss it with `x`, or once it runs again. So after a crash, reboot or tmux restart, every other agent is still there: a banner offers `R` (or `cockpit restore`) to bring them back with their children, resuming each conversation:
+While the dashboard runs, cockpit keeps `~/.local/state/agent-cockpit/snapshot.json` up to date with every agent (agent, directory, window name, label, conversation id, children, paused). An agent leaves it only when cockpit closes it (`:kill`, `agc kill`, `close_agent`), when you dismiss it with `x`, or once it runs again. So after a crash, reboot or tmux restart, every other agent is still there: a banner offers `R` (or `agc restore`) to bring them back with their children, resuming each conversation:
 
 | Agent | Resume command |
 |---|---|
@@ -275,7 +296,7 @@ tmux = true
 command = ""   # sh -c, env: COCKPIT_TITLE, COCKPIT_BODY, COCKPIT_NAME, COCKPIT_STATUS, COCKPIT_MESSAGE, COCKPIT_KIND, COCKPIT_PANE
 
 [claude]
-statusline = ""   # your original claude statusLine command, set by cockpit init
+statusline = ""   # your original claude statusLine command, set by agc init
 
 [ui]
 icons = true   # Nerd Font icons; set false for plain symbols
@@ -290,6 +311,10 @@ notify_parent = true   # type a line into a claude parent's pane when a child fi
 
 [budget]
 tree_usd = 0   # warn when an agent tree's total cost passes this (USD); 0 = off
+
+[recap]
+summarize = true   # write a brief per session with claude -p; false = facts only
+model = "haiku"
 ```
 
 Notifications name the agent by its label, project, window or folder (e.g. "✅ billing bug finished", "🙋 payments needs you") and show its last message. "Needs you" notifications are urgent: with a sound on macOS, and on Linux they stay until dismissed. Desktop notifications use `osascript` (or `terminal-notifier` if installed) on macOS and D-Bus / `notify-send` on Linux. They're skipped while you're looking at the agent's pane. When claude ends a turn without running its hooks in the agent's pane, cockpit picks the end up from the session transcript and notifies once. When a tree passes `[budget] tree_usd`, its root card is flagged "⚠ over budget" and you get one notification (again if it later passes a raised budget); agents keep running. The check runs while the dashboard is open.
