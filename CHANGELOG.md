@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.0.11
 
 - The command is now `agent-cockpit`, with a short `agc` link, so it doesn't clash with [Cockpit](https://cockpit-project.org/) on Linux servers. `cockpit` still works until v0.0.13 and prints a note. Run `agc init` once so the hooks and MCP server point at the new binary.
 - `agc init` now installs the cockpit skill for Claude Code (`~/.claude/skills/cockpit/`) and keeps it up to date, saving a different existing one as `SKILL.md.bak`.
