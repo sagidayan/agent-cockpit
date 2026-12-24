@@ -13,6 +13,7 @@ import (
 type claudeInput struct {
 	Event                string `json:"hook_event_name"`
 	SessionID            string `json:"session_id"`
+	Reason               string `json:"reason"`
 	Cwd                  string `json:"cwd"`
 	Prompt               string `json:"prompt"`
 	Message              string `json:"message"`
@@ -38,7 +39,7 @@ func parseClaude(_ []string, stdin io.Reader) (event, error) {
 	ev := event{cwd: in.Cwd, session: in.SessionID, transcript: in.TranscriptPath}
 	switch in.Event {
 	case "SessionStart":
-		ev.status = state.Idle
+		ev.status, ev.start = state.Idle, true
 	case "UserPromptSubmit":
 		ev.status = state.Working
 		if transcript.IsPrompt(in.Prompt) {
@@ -50,6 +51,7 @@ func parseClaude(_ []string, stdin io.Reader) (event, error) {
 		ev.status, ev.message = stopStatus(in)
 	case "SessionEnd":
 		ev.remove = true
+		ev.replaced = in.Reason == "clear" || in.Reason == "resume"
 	case "PreToolUse":
 		ev.deny = guard(in.ToolName, in.ToolInput.Command, isLead())
 	}

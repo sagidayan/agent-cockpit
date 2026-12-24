@@ -7,7 +7,26 @@ description: Drive other coding agents (claude, codex, opencode) running in tmux
 
 `agc` (short for `agent-cockpit`) drives coding agents running in tmux. `TARGET` = agent name (its label, e.g. `auth-tests`), window name, or pane id (`%12`).
 
-If the `cockpit` MCP server is connected, prefer its tools (`list_agents`, `list_projects`, `list_types`, `spawn_agent`, `send_task`, `wait_for_agent`, `get_output`, `get_diff`, `review_agent`, `close_agent`) - agents spawned that way become children of this session, and any agent can spawn its own. Every tool takes the agent's name. Close a child with `close_agent` (or `agc kill`) once its work is done and reviewed. Otherwise use the CLI below.
+If the `cockpit` MCP server is connected, prefer its tools (`list_agents`, `list_projects`, `list_types`, `spawn_agent`, `send_task`, `wait_for_agent`, `get_output`, `get_diff`, `review_agent`, `close_agent`) - agents spawned that way become children of this session, and any agent can spawn its own. Every tool takes the agent's name. Close a child with `close_agent` (or `agc kill`) once its work is done and reviewed. If those tools are missing or fail to connect, run the same ones from the shell with `agc tool`.
+
+## When the MCP tools are missing
+
+`agc tool` runs the same tools with the same arguments, results and rules (parent links, nesting limit, close only your own children):
+
+```sh
+agc tool                                   # list the tools and their arguments
+agc tool list_agents
+agc tool get_output '{"agent":"auth-tests"}'
+agc tool spawn_agent - <<'EOF'
+{"dir": "/path/to/repo", "name": "auth-tests", "task": "self-contained brief", "worktree": true}
+EOF
+```
+
+- Pass tasks and prompts through a quoted heredoc like above, so quotes in the text don't break the command. In a lead session, use exactly that form.
+- `wait_for_agent` blocks. Run it in the background, or keep `timeout_seconds` below your shell's own time limit and call it again while the status is `working` or `background`.
+- If `agc` says the tools are blocked by a policy, tell the user and stop. Don't change `cli_fallback` yourself, edit the MCP config, or do the same thing through `agc new`, `agc send` or raw tmux.
+
+The commands below are for the user's own actions and for sessions that aren't your children.
 
 ## Commands
 
@@ -38,16 +57,10 @@ Types:
 
 Statuses in JSON: `working`, `background`, `needs_input`, `done`, `idle`, `paused`.
 
-## CLI equivalents for MCP-only tools
-
-- **Wait**: poll `agc list --json | jq -r '.[] | select(.label=="auth-tests") | .status'` until it is not `working`/`background` (use a monitor/until-loop, not a fixed sleep).
-- **Output**: the `message` field from `list --json`, or `tmux capture-pane -p -t <pane> -S -200` for the raw screen.
-- **Diff**: `git -C <dir> diff $(git -C <dir> merge-base HEAD origin/HEAD)` using the agent's `dir`, plus `git ls-files --others --exclude-standard` for new files. Repeat for each repo it touched and for its children's dirs.
-
 ## Rules
 
 - Find this session's own pane first (`$TMUX_PANE`) and never send/stop/kill it.
-- `recap`, `list`, `project list` and `fav` (no args) are read-only - run freely.
+- `recap`, `list`, `project list`, `fav` (no args) and the `agc tool` reads (`list_agents`, `list_projects`, `list_types`, `wait_for_agent`, `get_output`, `get_diff`) are read-only - run freely.
 - `new`, `send`, `stop`, `kill`, `restart`, `label`, `fav TARGET`, `restore` and `project add/rm` affect other agents (cockpit refuses them for agents it doesn't manage, until the user hands one over with `m` in the dashboard) - confirm with the user first unless they explicitly asked for that action. Always confirm before `kill` and `restart`.
 - Resolve the target from `list --json` before acting; if a name is ambiguous, use the pane id.
 - Call agents by their names when talking to the user, not by pane ids.

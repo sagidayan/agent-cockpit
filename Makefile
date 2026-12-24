@@ -10,6 +10,7 @@ PREFIX ?= $(HOME)/.local
 endif
 BINDIR := $(PREFIX)/bin
 SUDO = $(shell mkdir -p $(BINDIR) 2>/dev/null; test -w $(BINDIR) || echo sudo)
+DROP_OLD_LINK = @[ "$$(readlink $(BINDIR)/cockpit)" != "$(NAME)" ] || $(SUDO) rm -f $(BINDIR)/cockpit
 
 .PHONY: build test e2e lint install uninstall init clean
 
@@ -30,15 +31,13 @@ install: build
 	$(SUDO) install -d $(BINDIR)
 	$(SUDO) install -m 0755 $(BIN) $(BINDIR)/$(NAME)
 	$(SUDO) ln -sf $(NAME) $(BINDIR)/agc
-	$(SUDO) ln -sf $(NAME) $(BINDIR)/cockpit
+	$(DROP_OLD_LINK)
 	@echo "installed $(BINDIR)/$(NAME) (also as agc)"
 	@case ":$$PATH:" in *":$(BINDIR):"*) ;; *) echo "! $(BINDIR) is not on your PATH";; esac
-	@for old in $$(which -a cockpit 2>/dev/null | awk '!seen[$$0]++'); do \
-		[ "$$old" = "$(BINDIR)/cockpit" ] || echo "! an older cockpit is still at $$old, remove it"; \
-	done
 
 uninstall:
-	$(SUDO) rm -f $(BINDIR)/$(NAME) $(BINDIR)/agc $(BINDIR)/cockpit
+	$(SUDO) rm -f $(BINDIR)/$(NAME) $(BINDIR)/agc
+	$(DROP_OLD_LINK)
 
 init: install
 	$(BINDIR)/$(NAME) init

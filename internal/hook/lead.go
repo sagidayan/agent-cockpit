@@ -15,10 +15,10 @@ import (
 const redirect = "\x01"
 
 const leadEditReason = "cockpit blocked this: you are a lead session, so you do not edit files yourself. " +
-	"Spawn a child with spawn_agent and give it the context it needs."
+	"Spawn a child with spawn_agent (or `agc tool spawn_agent` if the cockpit tools are missing) and give it the context it needs."
 
 const leadShellReason = "cockpit blocked this command: you are a lead session, and your shell only runs read-only commands (`%s` is not one). " +
-	"Spawn a child with spawn_agent to make changes, run builds or tests, or monitor something, and give it the context it needs. " +
+	"Spawn a child with spawn_agent (or `agc tool spawn_agent` if the cockpit tools are missing) to make changes, run builds or tests, or monitor something, and give it the context it needs. " +
 	"If the user wants to run it here, ask them to run it themselves or start a hands-on session."
 
 var editTools = []string{"Edit", "Write", "NotebookEdit", "edit", "write", "patch"}
@@ -29,7 +29,23 @@ func isLead() bool {
 	return os.Getenv(launch.LeadEnv) == "1"
 }
 
+var toolCall = regexp.MustCompile(`^\s*(?:[\w./~-]*/)?(?:agc|agent-cockpit) tool \w+ - <<'(\w+)'\n`)
+
+func withoutToolInput(command string) string {
+	m := toolCall.FindStringSubmatch(command)
+	if m == nil {
+		return command
+	}
+	call, _, _ := strings.Cut(m[0], " - <<")
+	_, rest, ok := strings.Cut("\n"+command[len(m[0]):]+"\n", "\n"+m[1]+"\n")
+	if !ok {
+		return command
+	}
+	return call + "\n" + rest
+}
+
 func guard(tool, command string, lead bool) string {
+	command = withoutToolInput(command)
 	switch {
 	case lead && slices.Contains(editTools, tool):
 		return leadEditReason
@@ -120,7 +136,6 @@ var readOnlyCommands = map[string]func(args []string) bool{
 	"tmux":          readOnlyTmux,
 	"agc":           readOnlyCockpit,
 	"agent-cockpit": readOnlyCockpit,
-	"cockpit":       readOnlyCockpit,
 }
 
 var findWrites = []string{"-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"}
@@ -337,7 +352,7 @@ func readOnlyTmux(args []string) bool {
 
 func readOnlyCockpit(args []string) bool {
 	switch first(args, 0) {
-	case "list", "recap", "help", "version", "--help":
+	case "list", "recap", "tool", "help", "version", "--help":
 		return true
 	case "project":
 		return len(args) == 1 || args[1] == "list"

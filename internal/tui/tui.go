@@ -37,6 +37,7 @@ type agentsMsg struct {
 	agents    []agents.Live
 	projects  []projects.Project
 	favorites []snapshot.Entry
+	missing   []snapshot.Entry
 	err       error
 }
 
@@ -51,67 +52,62 @@ type sentMsg struct {
 }
 
 type model struct {
-	all            []agents.Live
-	agents         []agents.Live
-	filter         string
-	sortBy         string
-	order          []string
-	chord          string
-	prompt         rune
-	line           textinput.Model
-	confirm        *confirmation
-	question       *question
-	overlay        string
-	projects       []projects.Project
-	blurred        bool
-	frame          int
-	changed        map[string]time.Time
-	noticed        string
-	noticeAt       time.Time
-	saved          []snapshot.Entry
-	restorable     []snapshot.Entry
-	restoreChecked bool
-	clickedAt      time.Time
-	favorites      []snapshot.Entry
-	favCursor      int
-	helpTop        int
-	closed         []state.Closed
-	closedCursor   int
-	recap          []recap.Item
-	recapCursor    int
-	recapLoading   bool
-	recapCfg       config.Recap
-	briefs         map[string]briefState
-	grouped        bool
-	depth          map[string]int
-	expanded       map[string]bool
-	cursor         int
-	loadErr        error
-	actionErr      error
-	view           *viewer
-	detail         detail
-	sending        bool
-	input          textarea.Model
-	spawning       bool
-	form           spawnForm
-	typing         bool
-	types          typeForm
-	pending        string
-	notice         string
-	width          int
-	height         int
+	all          []agents.Live
+	agents       []agents.Live
+	filter       string
+	sortBy       string
+	order        []string
+	chord        string
+	prompt       rune
+	line         textinput.Model
+	confirm      *confirmation
+	question     *question
+	overlay      string
+	projects     []projects.Project
+	blurred      bool
+	frame        int
+	changed      map[string]time.Time
+	noticed      string
+	noticeAt     time.Time
+	restorable   []snapshot.Entry
+	restoring    bool
+	clickedAt    time.Time
+	favorites    []snapshot.Entry
+	favCursor    int
+	helpTop      int
+	closed       []state.Closed
+	closedCursor int
+	recap        []recap.Item
+	recapCursor  int
+	recapLoading bool
+	recapCfg     config.Recap
+	briefs       map[string]briefState
+	grouped      bool
+	depth        map[string]int
+	expanded     map[string]bool
+	cursor       int
+	loadErr      error
+	actionErr    error
+	view         *viewer
+	detail       detail
+	sending      bool
+	input        textarea.Model
+	spawning     bool
+	form         spawnForm
+	typing       bool
+	types        typeForm
+	pending      string
+	notice       string
+	width        int
+	height       int
 }
 
 func Run() error {
 	if cfg, err := config.Load(); err == nil && !cfg.UI.Icons {
 		icons = plainIcons
 	}
-	saved, err := snapshot.Load()
-	if err != nil {
-		return err
-	}
 	v := newViewer()
-	_, err = tea.NewProgram(model{view: v, input: newComposer(), line: newPrompt(), changed: map[string]time.Time{}, expanded: map[string]bool{}, saved: saved, order: state.LoadOrder(), grouped: state.LoadGrouped()}).Run()
+	_, err := tea.NewProgram(model{view: v, input: newComposer(), line: newPrompt(), changed: map[string]time.Time{}, expanded: state.LoadExpanded(), order: state.LoadOrder(), grouped: state.LoadGrouped()}).Run()
 	v.close()
 	return err
 }
@@ -145,7 +141,7 @@ func tick() tea.Cmd {
 }
 
 func load() tea.Msg {
-	a, err := snapshot.Sync()
+	a, missing, err := snapshot.Sync()
 	if err != nil {
 		return agentsMsg{err: err}
 	}
@@ -161,7 +157,7 @@ func load() tea.Msg {
 		return agentsMsg{err: err}
 	}
 	f, err := favorites.Load()
-	return agentsMsg{a, p, f, err}
+	return agentsMsg{a, p, f, missing, err}
 }
 
 func send(a agents.Live, text string) tea.Cmd {
@@ -232,7 +228,7 @@ func (m model) setAgents(live []agents.Live) model {
 	byOrder(live, m.order)
 	m.markChanged(live)
 	m.all = live
-	return m.checkRestore(live).refreshView()
+	return m.refreshView()
 }
 
 func (m model) markChanged(live []agents.Live) {
@@ -265,7 +261,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.blurred = true
 	case agentsMsg:
 		if m.loadErr = msg.err; msg.err == nil {
-			m.projects, m.favorites = msg.projects, msg.favorites
+			m.projects, m.favorites, m.restorable = msg.projects, msg.favorites, msg.missing
 			m = m.setAgents(msg.agents)
 		}
 	case actionMsg:
@@ -279,7 +275,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.notice = "✓ sent to " + msg.to
 		}
 	case restoredMsg:
-		m.actionErr = msg.err
+		m.restoring, m.actionErr = false, msg.err
 		if msg.n > 0 {
 			m.notice = restoredNotice(msg.n)
 		}
@@ -423,11 +419,11 @@ func (m model) updateList(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "Z":
 		return m.pauseAll()
 	case "space":
-		return m.toggleExpanded(), nil
+		return m.toggleExpanded().saveExpanded()
 	case "h", "left":
-		return m.collapseOrParent(), nil
+		return m.collapseOrParent().saveExpanded()
 	case "E":
-		return m.toggleAll(), nil
+		return m.toggleAll().saveExpanded()
 	case "d":
 		return cmdDiff(m, "")
 	case "s":

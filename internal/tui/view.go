@@ -389,8 +389,13 @@ func (m model) cardHead(a agents.Live, inner int) []string {
 	if m.isFavorite(a) {
 		suffix += " " + favoriteStyle.Render(icons.star)
 	}
-	if a.MCPDown {
+	switch a.MCP {
+	case agents.MCPDown:
 		suffix += " " + errStyle.Render("⚠ MCP down")
+	case agents.MCPBlocked:
+		suffix += " " + errStyle.Render("⚠ MCP blocked")
+	case agents.MCPOnCLI:
+		suffix += " " + subtleStyle.Render("CLI mode")
 	}
 	if a.OverBudget && m.depth[a.ID] == 0 {
 		suffix += " " + errStyle.Render("⚠ over budget")
@@ -521,9 +526,8 @@ func (m model) footer() string {
 	if m.typing {
 		parts = append(parts, m.typeView())
 	}
-	if n := len(m.restorable); n > 0 {
-		banner := fmt.Sprintf("%d session(s) from last time", n)
-		parts = append(parts, " "+keyStyle.Render(withIcon(icons.restore, banner))+"  "+keyStyle.Render("R")+mutedStyle.Render(" restore  ")+keyStyle.Render("x")+mutedStyle.Render(" dismiss"))
+	if banner := m.restoreBanner(); banner != "" {
+		parts = append(parts, banner)
 	}
 	if m.filter != "" && m.prompt != '/' {
 		parts = append(parts, " "+keyStyle.Render(withIcon(icons.search, m.filter))+mutedStyle.Render(fmt.Sprintf("  %d of %d", len(m.agents), len(m.all))))
@@ -841,15 +845,18 @@ var overlayKeys = map[string][][2]string{
 	"recap":     {{"↑↓", "move"}, {"⏎", "jump to it / resume"}, {"esc", "close"}},
 }
 
-const reconnectHint = "MCP down: run :restart for a fresh server"
+var mcpHints = map[agents.MCPState]string{
+	agents.MCPDown:    "MCP down: run :restart for a fresh server",
+	agents.MCPBlocked: "MCP blocked by a policy: ask your admin, or set [mcp] cli_fallback if they allow the CLI",
+}
 
 func (m model) help() string {
 	keys := [][2]string{{"↑↓", "move"}, {"⏎/→", "interact"}, {"i", "details"}, {"gt", "go-to"}, {"d", "diff"}, {"z", "pause"}, {"s", "send"}, {"n", "new"}, {"f", "fav"}, {"F", "favorites"}, {"/", "filter"}, {":", "cmd"}, {"?", "help"}}
 	if a, ok := m.selected(); ok && canAnswer(a) {
 		keys = slices.Insert(keys, 2, [2]string{"p", "answer"})
 	}
-	if a, ok := m.selected(); ok && a.MCPDown {
-		keys = slices.Insert(keys, 0, [2]string{"⚠", reconnectHint})
+	if a, ok := m.selected(); ok && mcpHints[a.MCP] != "" {
+		keys = slices.Insert(keys, 0, [2]string{"⚠", mcpHints[a.MCP]})
 	}
 	switch {
 	case m.question != nil:

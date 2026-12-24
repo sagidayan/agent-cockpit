@@ -135,7 +135,7 @@ func brief(changes string) string {
 
 func section(a agents.Live, changes string) Section {
 	switch {
-	case a.Status == state.NeedsInput || a.OverBudget || a.MCPDown:
+	case a.Status == state.NeedsInput || a.OverBudget || a.MCP == agents.MCPDown || a.MCP == agents.MCPBlocked:
 		return NeedsYou
 	case a.Status == state.Working || a.Status == state.Background:
 		return Running

@@ -2,8 +2,12 @@ package control
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/sagidayan/agent-cockpit/internal/config"
 	"github.com/sagidayan/agent-cockpit/internal/notify"
@@ -19,8 +23,19 @@ var reports = map[state.Status]string{
 }
 
 func Waiting(pane, waiter string) func() {
-	setOption(pane, waiterOption, waiter)
+	if waiter != "" {
+		setOption(pane, waiterOption, fmt.Sprintf("%s %d", waiter, os.Getpid()))
+	}
 	return func() { _ = tmux.UnsetPaneOption(pane, waiterOption) }
+}
+
+func waitedBy(waiter, parent string) bool {
+	pane, pid, ok := strings.Cut(waiter, " ")
+	if pane != parent || !ok {
+		return pane == parent
+	}
+	n, err := strconv.Atoi(pid)
+	return err == nil && !errors.Is(syscall.Kill(n, 0), syscall.ESRCH)
 }
 
 func Report(prev, cur state.Agent) error {
@@ -36,7 +51,7 @@ func Report(prev, cur state.Agent) error {
 		return err
 	}
 	parent, waiter, label := opts[0], opts[1], opts[2]
-	if parent == "" || waiter == parent {
+	if parent == "" || waitedBy(waiter, parent) {
 		return nil
 	}
 	if !tmux.Owned(parent) {

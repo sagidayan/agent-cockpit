@@ -18,6 +18,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/sagidayan/agent-cockpit/internal/snapshot"
 	"github.com/sagidayan/agent-cockpit/internal/state"
 )
 
@@ -142,6 +143,7 @@ func (e *env) environ(pane string) []string {
 		"TMUX="+e.socket+","+e.pid+",0",
 		"TMUX_PANE="+pane,
 		"HOME="+e.home,
+		"CLAUDE_CONFIG_DIR=",
 		"XDG_STATE_HOME="+filepath.Join(e.home, ".local", "state"),
 		"XDG_CONFIG_HOME="+filepath.Join(e.home, ".config"),
 		"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
@@ -149,13 +151,18 @@ func (e *env) environ(pane string) []string {
 }
 
 func (e *env) cockpit(args ...string) (string, error) {
+	return e.cockpitFrom("", "", args...)
+}
+
+func (e *env) cockpitFrom(pane, stdin string, args ...string) (string, error) {
 	cmd := exec.Command(filepath.Join(bin, "agc"), args...)
-	cmd.Env = e.environ("")
+	cmd.Env = e.environ(pane)
+	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
 
-func (e *env) hook(pane, event string, fields ...string) {
+func (e *env) hook(pane, event string, fields ...string) string {
 	e.t.Helper()
 	in := map[string]string{"hook_event_name": event, "cwd": e.dir}
 	for i := 0; i+1 < len(fields); i += 2 {
@@ -168,7 +175,10 @@ func (e *env) hook(pane, event string, fields ...string) {
 	cmd.Stdin = strings.NewReader(string(data))
 	out, err := cmd.CombinedOutput()
 	require.NoError(e.t, err, string(out))
-	require.Empty(e.t, string(out))
+	if event != "SessionStart" {
+		require.Empty(e.t, string(out))
+	}
+	return string(out)
 }
 
 func (e *env) window(session string, command ...string) string {
@@ -221,6 +231,15 @@ func (e *env) state(pane string) state.Agent {
 	require.NoError(e.t, err)
 	require.NoError(e.t, json.Unmarshal(data, &a))
 	return a
+}
+
+func (e *env) saveSnapshot(entries ...snapshot.Entry) {
+	e.t.Helper()
+	data, err := json.Marshal(entries)
+	require.NoError(e.t, err)
+	dir := filepath.Join(e.home, ".local", "state", "agent-cockpit")
+	require.NoError(e.t, os.MkdirAll(dir, 0o755))
+	require.NoError(e.t, os.WriteFile(filepath.Join(dir, "snapshot.json"), data, 0o644))
 }
 
 func (e *env) viewing(dashboard, pane string) {

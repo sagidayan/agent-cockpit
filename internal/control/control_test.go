@@ -1,6 +1,7 @@
 package control
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -141,8 +142,10 @@ func TestRestartRefuses(t *testing.T) {
 
 func TestResumeMissingDir(t *testing.T) {
 	t.Parallel()
-	_, err := Resume("", snapshot.Entry{Kind: "claude", Label: "bug", Dir: "/nonexistent/repo"}, "", nil)
-	require.EqualError(t, err, "bug: /nonexistent/repo no longer exists")
+	r := &restorer{}
+	r.resume(snapshot.Entry{Kind: "claude", Label: "bug", Dir: "/nonexistent/repo"}, "")
+	require.Empty(t, r.started)
+	require.EqualError(t, errors.Join(r.errs...), "bug: /nonexistent/repo no longer exists")
 }
 
 func TestCleanWorktrees(t *testing.T) {

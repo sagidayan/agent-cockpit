@@ -112,6 +112,16 @@ func SaveGrouped(on bool) error {
 	return write(filepath.Join(root(), "group.json"), on)
 }
 
+func LoadExpanded() map[string]bool {
+	expanded := map[string]bool{}
+	_ = read(filepath.Join(root(), "expanded.json"), &expanded)
+	return expanded
+}
+
+func SaveExpanded(expanded map[string]bool) error {
+	return write(filepath.Join(root(), "expanded.json"), expanded)
+}
+
 func closedPath() string {
 	return filepath.Join(root(), "closed.json")
 }

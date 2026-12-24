@@ -7,14 +7,25 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sagidayan/agent-cockpit/internal/config"
+	"github.com/sagidayan/agent-cockpit/internal/mcpconfig"
 )
 
 const mcpGrace = 30 * time.Second
 
+type MCPState string
+
+const (
+	MCPUp      MCPState = ""
+	MCPDown    MCPState = "down"
+	MCPBlocked MCPState = "blocked"
+	MCPOnCLI   MCPState = "cli"
+)
+
 var (
-	mcpKinds   = []string{"claude", "opencode"}
-	mcpServers = []string{"agent-cockpit", "agc", "cockpit"}
-	helpers    = []string{"daemon", "bg-spare", "bg-pty-host"}
+	mcpKinds = []string{"claude", "opencode"}
+	helpers  = []string{"daemon", "bg-spare", "bg-pty-host"}
 )
 
 type process struct {
@@ -30,8 +41,34 @@ func MarkMCP(live []Live) {
 	}
 	procs := parseProcesses(string(out))
 	for i := range live {
-		live[i].MCPDown = mcpDown(live[i].Kind, live[i].PID, procs)
+		if mcpDown(live[i].Kind, live[i].PID, procs) {
+			live[i].MCP = whyDown(live[i].Kind)
+		}
 	}
+}
+
+func whyDown(kind string) MCPState {
+	if kind != "claude" {
+		return MCPDown
+	}
+	status, err := mcpconfig.Load()
+	if err != nil {
+		return MCPDown
+	}
+	cfg, _ := config.Load()
+	return downState(status, cfg.MCP.CLIFallback)
+}
+
+func downState(status mcpconfig.Status, fallback bool) MCPState {
+	switch {
+	case status == mcpconfig.Gateway:
+		return MCPUp
+	case status == mcpconfig.Blocked && fallback:
+		return MCPOnCLI
+	case status == mcpconfig.Blocked:
+		return MCPBlocked
+	}
+	return MCPDown
 }
 
 func parseProcesses(out string) map[string]process {
@@ -70,7 +107,7 @@ func mcpDown(kind, pid string, procs map[string]process) bool {
 			continue
 		}
 		switch name := command(proc.args); {
-		case slices.Contains(mcpServers, name):
+		case slices.Contains(mcpconfig.Commands, name):
 			if len(proc.args) > 1 && proc.args[1] == "mcp" {
 				return false
 			}

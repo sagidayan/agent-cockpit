@@ -43,6 +43,41 @@ func TestMissing(t *testing.T) {
 	}
 }
 
+func TestMissingTrees(t *testing.T) {
+	t.Parallel()
+	saved := []Entry{node("1", node("2", node("3")), node("4")), node("5", node("6"))}
+	cases := []struct {
+		name  string
+		live  []agents.Live
+		want  []Entry
+		count int
+	}{
+		{name: "nothing running", want: saved, count: 6},
+		{name: "everything running", live: []agents.Live{pane("1", ""), pane("2", "1"), pane("3", "2"), pane("4", "1"), pane("5", ""), pane("6", "5")}},
+		{name: "stopped grandchild comes with its running parents", live: []agents.Live{pane("1", ""), pane("2", "1"), pane("4", "1"), pane("5", ""), pane("6", "5")}, want: []Entry{node("1", node("2", node("3")))}, count: 1},
+		{name: "running child of a stopped parent is not counted", live: []agents.Live{pane("1", ""), pane("2", "1"), pane("3", "2"), pane("4", "1"), pane("6", "5")}, want: []Entry{node("5", node("6"))}, count: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := Missing(saved, tc.live)
+			require.Equal(t, tc.want, got)
+			require.Equal(t, tc.count, Count(got, tc.live))
+		})
+	}
+}
+
+func TestDismissKeepsRunningParents(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	live := []agents.Live{pane("1", ""), pane("4", "3")}
+	saved := []Entry{node("1", node("2")), node("3", node("4"))}
+	require.NoError(t, Save(saved))
+	require.NoError(t, Dismiss(Missing(saved, live), live))
+	got, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, []Entry{node("1"), node("4")}, got)
+}
+
 func TestPersistence(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	got, err := Load()
@@ -56,7 +91,7 @@ func TestPersistence(t *testing.T) {
 
 	require.NoError(t, Save([]Entry{node("1", node("2")), node("3")}))
 	require.NoError(t, Forget(pane("1", "")))
-	require.NoError(t, Dismiss([]Entry{node("3")}))
+	require.NoError(t, Dismiss([]Entry{node("3")}, nil))
 	got, err = Load()
 	require.NoError(t, err)
 	require.Equal(t, []Entry{node("2")}, got)
@@ -98,6 +133,7 @@ func TestMerge(t *testing.T) {
 		{"live child stays under vanished parent", []Entry{node("1", node("2"))}, []agents.Live{pane("2", "1")}, []Entry{node("1", node("2"))}},
 		{"live state wins", []Entry{node("1")}, []agents.Live{relabeled}, []Entry{{Kind: "claude", Dir: "/1", Label: "new", SessionID: "s1", Mode: "master", Paused: true}}},
 		{"vanished keeps paused", []Entry{paused}, nil, []Entry{paused}},
+		{"vanished without a session is dropped, its children stay", []Entry{{Kind: "claude", Dir: "/1", Children: []Entry{node("2")}}}, nil, []Entry{node("2")}},
 		{"matched without session", []Entry{{Kind: "claude", Dir: "/1"}}, []agents.Live{pane("1", "")}, []Entry{node("1")}},
 	}
 	for _, tc := range cases {
@@ -108,7 +144,7 @@ func TestMerge(t *testing.T) {
 	}
 }
 
-func TestWithout(t *testing.T) {
+func TestDrop(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name   string
@@ -124,7 +160,7 @@ func TestWithout(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			require.Equal(t, tc.want, without(tc.saved, pane(tc.killed, "")))
+			require.Equal(t, tc.want, drop(tc.saved, func(e Entry) bool { return Matches(e, pane(tc.killed, "")) }))
 		})
 	}
 }

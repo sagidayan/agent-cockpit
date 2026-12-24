@@ -63,3 +63,10 @@ func TestGrouped(t *testing.T) {
 	require.NoError(t, SaveGrouped(true))
 	require.True(t, LoadGrouped())
 }
+
+func TestExpanded(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	require.Equal(t, map[string]bool{}, LoadExpanded())
+	require.NoError(t, SaveExpanded(map[string]bool{"%1": true}))
+	require.Equal(t, map[string]bool{"%1": true}, LoadExpanded())
+}

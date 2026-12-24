@@ -55,6 +55,11 @@ func Exists(pane string) bool {
 	return err == nil
 }
 
+func Running(pane string) bool {
+	out, err := raw("display-message", "-p", "-t", pane, "#{pane_id} #{pane_dead}")
+	return err == nil && strings.TrimSpace(out) == pane+" 0"
+}
+
 func ours(p paneInfo) bool {
 	_, own := owned.Load(p.id)
 	inCockpit := slices.Contains(strings.Split(p.windowSessions, ","), Session)

@@ -5,7 +5,32 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/sagidayan/agent-cockpit/internal/mcpconfig"
 )
+
+func TestDownState(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		status   mcpconfig.Status
+		fallback bool
+		want     MCPState
+	}{
+		{name: "server died", status: mcpconfig.Direct, want: MCPDown},
+		{name: "server died with the fallback on", status: mcpconfig.Direct, fallback: true, want: MCPDown},
+		{name: "not registered", status: mcpconfig.Missing, want: MCPDown},
+		{name: "a gateway runs the server elsewhere", status: mcpconfig.Gateway, want: MCPUp},
+		{name: "blocked", status: mcpconfig.Blocked, want: MCPBlocked},
+		{name: "blocked with the fallback on", status: mcpconfig.Blocked, fallback: true, want: MCPOnCLI},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, downState(tc.status, tc.fallback))
+		})
+	}
+}
 
 func TestElapsed(t *testing.T) {
 	t.Parallel()

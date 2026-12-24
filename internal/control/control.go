@@ -87,56 +87,6 @@ func setOption(pane, name, value string) {
 	}
 }
 
-func Restore(entries []snapshot.Entry) ([]string, error) {
-	session, err := Session()
-	if err != nil {
-		return nil, err
-	}
-	live, err := agents.List()
-	if err != nil {
-		return nil, err
-	}
-	var panes []string
-	var errs []error
-	for _, e := range entries {
-		pane, err := Resume(session, e, "", live)
-		if pane != "" {
-			panes = append(panes, pane)
-		}
-		errs = append(errs, err)
-	}
-	return panes, errors.Join(errs...)
-}
-
-func Resume(session string, e snapshot.Entry, parent string, live []agents.Live) (string, error) {
-	pane, err := resumeOne(session, e, parent, live)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", cmp.Or(e.Label, e.Name, filepath.Base(e.Dir)), err)
-	}
-	var errs []error
-	for _, c := range e.Children {
-		_, err := Resume(session, c, pane, live)
-		errs = append(errs, err)
-	}
-	return pane, errors.Join(errs...)
-}
-
-func resumeOne(session string, e snapshot.Entry, parent string, live []agents.Live) (string, error) {
-	for _, a := range live {
-		if snapshot.Matches(e, a) {
-			setOption(a.ID, parentOption, parent)
-			return a.ID, nil
-		}
-	}
-	if _, err := os.Stat(e.Dir); err != nil && !paths.IsChat(e.Dir) {
-		return "", fmt.Errorf("%s no longer exists", paths.Contract(e.Dir))
-	}
-	return Spawn(session, Request{
-		Kind: e.Kind, Dir: e.Dir, Name: cmp.Or(e.Name, filepath.Base(e.Dir)),
-		ResumeID: e.SessionID, Label: e.Label, Mode: e.Mode, Parent: parent, Paused: e.Paused, Lead: e.Lead,
-	})
-}
-
 func openEditor(pane, dir string) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -264,10 +214,7 @@ func Kill(a agents.Live) (string, error) {
 	}
 	handOver(a)
 	_ = state.AddClosed(record(a))
-	editors, _ := tmux.PanesWithOption(editorOption, a.ID)
-	for _, e := range editors {
-		_ = tmux.Kill(e)
-	}
+	closeEditors(a.ID)
 	_ = state.Remove(a.ID)
 	if err := tmux.Kill(a.ID); err != nil {
 		return "", err
@@ -288,6 +235,13 @@ func Kill(a agents.Live) (string, error) {
 		return "kept worktree " + paths.Contract(w.Path) + ", another agent is using it", nil
 	}
 	return clean(w)
+}
+
+func closeEditors(pane string) {
+	editors, _ := tmux.PanesWithOption(editorOption, pane)
+	for _, e := range editors {
+		_ = tmux.Kill(e)
+	}
 }
 
 func inUse(w worktree.Worktree, live []agents.Live) bool {

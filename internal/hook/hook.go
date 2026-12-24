@@ -9,8 +9,12 @@ import (
 	"io/fs"
 	"os"
 
+	"github.com/sagidayan/agent-cockpit/internal/agents"
 	"github.com/sagidayan/agent-cockpit/internal/control"
+	"github.com/sagidayan/agent-cockpit/internal/launch"
+	"github.com/sagidayan/agent-cockpit/internal/mcpconfig"
 	"github.com/sagidayan/agent-cockpit/internal/notify"
+	"github.com/sagidayan/agent-cockpit/internal/snapshot"
 	"github.com/sagidayan/agent-cockpit/internal/state"
 )
 
@@ -19,11 +23,13 @@ type event struct {
 	message    string
 	cwd        string
 	remove     bool
+	replaced   bool
 	stats      *state.Stats
 	session    string
 	prompt     string
 	transcript string
 	deny       string
+	start      bool
 }
 
 type parser func(args []string, stdin io.Reader) (event, error)
@@ -50,6 +56,9 @@ func Run(kind string, args []string) error {
 	if err := record(kind, pane, ev); err != nil {
 		fmt.Fprintln(os.Stderr, "agc hook:", err)
 	}
+	if ev.start && mcpconfig.CheckFallback() == nil {
+		return writeOutput(map[string]any{"hookEventName": "SessionStart", "additionalContext": launch.Fallback})
+	}
 	return nil
 }
 
@@ -62,11 +71,15 @@ func parse(kind string, args []string) (event, error) {
 }
 
 func writeDeny(reason string) error {
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"hookSpecificOutput": map[string]any{
+	return writeOutput(map[string]any{
 		"hookEventName":            "PreToolUse",
 		"permissionDecision":       "deny",
 		"permissionDecisionReason": reason,
-	}})
+	})
+}
+
+func writeOutput(out map[string]any) error {
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"hookSpecificOutput": out})
 }
 
 func record(kind, pane string, ev event) error {
@@ -74,7 +87,11 @@ func record(kind, pane string, ev event) error {
 		return state.SaveStats(pane, *ev.stats)
 	}
 	if ev.remove {
-		return ignoreMissing(endSession(pane))
+		err := ignoreMissing(endSession(pane))
+		if ev.replaced && ev.session != "" {
+			err = errors.Join(err, snapshot.Forget(agents.Live{Agent: state.Agent{SessionID: ev.session}}))
+		}
+		return err
 	}
 	if ev.status == "" {
 		return nil

@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/sagidayan/agent-cockpit/internal/agents"
 	"github.com/sagidayan/agent-cockpit/internal/control"
 	"github.com/sagidayan/agent-cockpit/internal/snapshot"
 )
@@ -24,6 +23,9 @@ func restore(entries []snapshot.Entry) tea.Cmd {
 }
 
 func (m model) restoreAll() (model, tea.Cmd) {
+	if m.restoring {
+		return m, nil
+	}
 	if len(m.restorable) == 0 {
 		m.actionErr = errors.New("nothing to restore")
 		return m, nil
@@ -32,23 +34,29 @@ func (m model) restoreAll() (model, tea.Cmd) {
 		m.actionErr = errors.New("run agc inside tmux to restore sessions")
 		return m, nil
 	}
-	entries := m.restorable
-	m.restorable = nil
-	return m, restore(entries)
-}
-
-func (m model) checkRestore(live []agents.Live) model {
-	if !m.restoreChecked {
-		m.restoreChecked = true
-		m.restorable = snapshot.Missing(m.saved, live)
-	}
-	return m
+	m.restoring = true
+	return m, restore(m.restorable)
 }
 
 func (m model) dismissRestore() model {
-	m.actionErr = snapshot.Dismiss(m.restorable)
+	if m.restoring {
+		return m
+	}
+	m.actionErr = snapshot.Dismiss(m.restorable, m.all)
 	m.restorable = nil
 	return m
+}
+
+func (m model) restoreBanner() string {
+	n := snapshot.Count(m.restorable, m.all)
+	switch {
+	case m.restoring:
+		return " " + keyStyle.Render(withIcon(icons.restore, "restoring sessions…"))
+	case n == 0:
+		return ""
+	}
+	return " " + keyStyle.Render(withIcon(icons.restore, fmt.Sprintf("%d session(s) not running", n))) + "  " +
+		keyStyle.Render("R") + mutedStyle.Render(" restore  ") + keyStyle.Render("x") + mutedStyle.Render(" dismiss")
 }
 
 func restoredNotice(n int) string {

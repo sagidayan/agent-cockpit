@@ -3,8 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
-	"slices"
 
 	"github.com/sagidayan/agent-cockpit/internal/cli"
 	"github.com/sagidayan/agent-cockpit/internal/hook"
@@ -37,6 +35,8 @@ const usage = `usage: agc <command>   (agc is short for agent-cockpit)
                        list, toggle, resume or remove favorites
   restore              restart agents from the last snapshot
   project [list | add NAME [DIR] | rm NAME]
+  tool [NAME [JSON | -]]
+                       run an MCP tool from the shell, for agents without the MCP server
 
   TARGET is a pane id, label or window name.`
 
@@ -47,19 +47,11 @@ func main() {
 	if len(os.Args) > 1 {
 		cmd = os.Args[1]
 	}
-	err := run(cmd, os.Args[min(2, len(os.Args)):])
-	if filepath.Base(os.Args[0]) == "cockpit" && !slices.Contains(quiet, cmd) {
-		fmt.Fprintln(os.Stderr, renamed)
-	}
-	if err != nil {
+	if err := run(cmd, os.Args[min(2, len(os.Args)):]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
-
-const renamed = "note: the cockpit command is now agc (or agent-cockpit); cockpit goes away in v0.0.13"
-
-var quiet = []string{"hook", "mcp", "statusline", "setup"}
 
 func run(cmd string, args []string) error {
 	switch cmd {

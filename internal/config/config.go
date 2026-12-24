@@ -19,6 +19,7 @@ type Config struct {
 	Spawn  Spawn  `toml:"spawn"`
 	Budget Budget `toml:"budget"`
 	Recap  Recap  `toml:"recap"`
+	MCP    MCP    `toml:"mcp"`
 	Modes  []Mode `toml:"mode"`
 	Types  []Mode `toml:"type"`
 }
@@ -31,6 +32,10 @@ type Spawn struct {
 type Recap struct {
 	Summarize bool   `toml:"summarize"`
 	Model     string `toml:"model"`
+}
+
+type MCP struct {
+	CLIFallback bool `toml:"cli_fallback"`
 }
 
 type Budget struct {

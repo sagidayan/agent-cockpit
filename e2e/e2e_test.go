@@ -4,13 +4,19 @@ package e2e
 
 import (
 	"cmp"
+	"context"
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
+
+	"github.com/sagidayan/agent-cockpit/internal/snapshot"
 )
 
 func TestGuard(t *testing.T) {
@@ -72,6 +78,63 @@ func TestViewerRestoresOnQuit(t *testing.T) {
 	e.eventually(func() bool { return e.format(d, "#{pane_dead}") == "1" })
 	require.Equal(t, window, e.format(agent, "#{window_id}"))
 	require.Equal(t, []string{d}, e.panes(d))
+}
+
+func TestExpandedParentsSurviveARestart(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	parent, child := e.agent("cockpit"), e.agent("cockpit")
+	e.tmux("set-option", "-p", "-t", child, "@cockpit_parent", parent)
+	first := e.dashboard()
+	e.showing(first, "▸")
+	e.keys(first, "E")
+	e.showing(first, "▾")
+	e.keys(first, "q")
+	e.eventually(func() bool { return e.format(first, "#{pane_dead}") == "1" })
+	e.showing(e.dashboard(), "▾")
+}
+
+func TestRestoreReportsWhatDidNotComeBack(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.tmux("set-environment", "-g", "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	parent := e.agent("cockpit")
+	e.hook(parent, "SessionStart", "session_id", "parent")
+	entry := func(id string, children ...snapshot.Entry) snapshot.Entry {
+		return snapshot.Entry{Kind: "claude", Dir: e.dir, Name: "w-" + id, SessionID: id, Children: children}
+	}
+	e.saveSnapshot(entry("parent", entry("child")), entry("broken"), entry(""))
+
+	out, err := e.cockpit("restore")
+	require.Error(t, err)
+	require.Contains(t, out, "restored 1 of 2")
+	require.Contains(t, out, "w-broken: closed right after starting, run `claude --resume 'broken'`")
+	child, _, _ := strings.Cut(out, "\n")
+	require.Equal(t, parent, e.format(child, "#{@cockpit_parent}"))
+	require.NotContains(t, e.tmux("list-windows", "-t", "=cockpit", "-F", "#{window_name}"), "w-broken")
+
+	out, err = e.cockpit("restore")
+	require.Error(t, err)
+	require.Contains(t, out, "restored 0 of 1")
+}
+
+func TestStoppedAgentIsOfferedWhileTheDashboardRuns(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.tmux("set-environment", "-g", "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	kept, stopped := e.agent("cockpit"), e.agent("cockpit")
+	e.hook(kept, "SessionStart", "session_id", "kept")
+	e.hook(stopped, "SessionStart", "session_id", "stopped")
+	d := e.dashboard()
+	e.viewing(d, kept)
+	e.showing(d, "2 agents")
+	require.NotContains(t, e.capture(d), "not running")
+	e.tmux("kill-pane", "-t", stopped)
+	e.showing(d, "1 session(s) not running")
+	e.keys(d, "R")
+	e.showing(d, "restored 1 session")
+	e.eventually(func() bool { return !strings.Contains(e.capture(d), "not running") })
+	e.showing(d, "2 agents")
 }
 
 func TestKillLeavesNoStraySlot(t *testing.T) {
@@ -232,6 +295,120 @@ func TestNewStartsALead(t *testing.T) {
 			require.Equal(t, tc.lead, slices.Contains(launched, "--disallowedTools"))
 			require.Equal(t, "plan it", launched[len(launched)-1])
 			require.Equal(t, tc.lead, e.format(pane, "#{@cockpit_lead}") == "1")
+		})
+	}
+}
+
+func (e *env) mcpTool(pane, name, args string) (string, bool) {
+	e.t.Helper()
+	cmd := exec.Command(filepath.Join(bin, "agc"), "mcp")
+	cmd.Env = e.environ(pane)
+	s, err := mcp.NewClient(&mcp.Implementation{Name: "e2e"}, nil).Connect(context.Background(), &mcp.CommandTransport{Command: cmd}, nil)
+	require.NoError(e.t, err)
+	defer s.Close()
+	res, err := s.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: json.RawMessage(args)})
+	require.NoError(e.t, err)
+	return res.Content[0].(*mcp.TextContent).Text, !res.IsError
+}
+
+func (e *env) cliTool(pane, name, args string) (string, bool) {
+	e.t.Helper()
+	out, err := e.cockpitFrom(pane, args, "tool", name, "-")
+	return strings.TrimSuffix(out, "\n"), err == nil
+}
+
+func TestToolsWorkTheSameOverMCPAndCLI(t *testing.T) {
+	t.Parallel()
+	for name, call := range map[string]func(e *env, pane, tool, args string) (string, bool){"mcp": (*env).mcpTool, "cli": (*env).cliTool} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			e.tmux("set-environment", "-g", "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			parent, other := e.agent("cockpit"), e.agent("cockpit")
+			e.hook(parent, "SessionStart")
+			e.hook(other, "SessionStart")
+
+			out, ok := call(e, parent, "spawn_agent", `{"dir":"`+e.dir+`","name":"auth-tests","task":"don't stop"}`)
+			require.True(t, ok, out)
+			var child struct{ Name, Pane string }
+			require.NoError(t, json.Unmarshal([]byte(out), &child))
+			require.Equal(t, "auth-tests", child.Name)
+			require.Equal(t, parent, e.format(child.Pane, "#{@cockpit_parent}"))
+
+			e.hook(child.Pane, "UserPromptSubmit", "prompt", "go")
+			out, ok = call(e, parent, "wait_for_agent", `{"agent":"auth-tests","timeout_seconds":1}`)
+			require.True(t, ok, out)
+			require.Contains(t, out, `"status":"working"`)
+			require.Empty(t, e.format(child.Pane, "#{@cockpit_waited_by}"))
+			e.hook(child.Pane, "Stop", "last_assistant_message", "All tests pass")
+			out, ok = call(e, parent, "get_output", `{"agent":"auth-tests"}`)
+			require.True(t, ok, out)
+			require.Contains(t, out, "status: done\n\nlast message:\nAll tests pass")
+
+			out, ok = call(e, other, "close_agent", `{"agent":"auth-tests"}`)
+			require.False(t, ok)
+			require.Contains(t, out, "auth-tests is not your child agent")
+			out, ok = call(e, parent, "close_agent", `{"agent":"auth-tests"}`)
+			require.True(t, ok, out)
+			require.Equal(t, "closed auth-tests", out)
+			require.NotContains(t, strings.Fields(e.tmux("list-panes", "-a", "-F", "#{pane_id}")), child.Pane)
+		})
+	}
+}
+
+func TestCLIFallbackRespectsAPolicy(t *testing.T) {
+	t.Parallel()
+	blocked := `{"mcpServers":{"cockpit":{"type":"http","url":"http://127.0.0.1:1","headers":{"X-Blocked-Mcp-Name":"cockpit"}}}}`
+	cases := []struct {
+		name    string
+		claude  string
+		config  string
+		allowed bool
+	}{
+		{name: "not registered", claude: `{}`, allowed: true},
+		{name: "blocked", claude: blocked},
+		{name: "blocked with the fallback on", claude: blocked, config: "[mcp]\ncli_fallback = true\n", allowed: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			require.NoError(t, os.WriteFile(filepath.Join(e.home, ".claude.json"), []byte(tc.claude), 0o644))
+			require.NoError(t, os.WriteFile(filepath.Join(e.home, ".config", "agent-cockpit", "config.toml"), []byte(config+tc.config), 0o644))
+			pane := e.agent("cockpit")
+			require.Equal(t, tc.allowed, strings.Contains(e.hook(pane, "SessionStart"), "agc tool spawn_agent"))
+			out, ok := e.cliTool(pane, "list_agents", "{}")
+			require.Equal(t, tc.allowed, ok, out)
+			require.Equal(t, tc.allowed, !strings.Contains(out, "blocked by a policy"))
+		})
+	}
+}
+
+func TestDeadWaiterDoesNotSilenceReports(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		pid      string
+		reported bool
+	}{
+		{name: "waiter was killed", pid: "99999999", reported: true},
+		{name: "waiter is alive", pid: "1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			parent, child := e.agent("cockpit"), e.agent("cockpit")
+			e.tmux("set-option", "-p", "-t", child, "@cockpit_parent", parent)
+			e.tmux("set-option", "-p", "-t", child, "@cockpit_waited_by", parent+" "+tc.pid)
+			e.hook(parent, "SessionStart")
+			e.hook(child, "UserPromptSubmit", "prompt", "go")
+			e.hook(child, "Stop", "last_assistant_message", "ok")
+			if tc.reported {
+				e.showing(parent, "[cockpit] child")
+				return
+			}
+			require.NotContains(t, e.capture(parent), "[cockpit] child")
 		})
 	}
 }

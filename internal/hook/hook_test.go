@@ -32,7 +32,7 @@ func TestParse(t *testing.T) {
 		stdin string
 		want  event
 	}{
-		{"claude session start", "claude", nil, `{"hook_event_name":"SessionStart","session_id":"abc","cwd":"/p","source":"startup"}`, event{status: state.Idle, cwd: "/p", session: "abc"}},
+		{"claude session start", "claude", nil, `{"hook_event_name":"SessionStart","session_id":"abc","cwd":"/p","source":"startup"}`, event{status: state.Idle, cwd: "/p", session: "abc", start: true}},
 		{"claude prompt", "claude", nil, `{"hook_event_name":"UserPromptSubmit","cwd":"/p","prompt":"fix it"}`, event{status: state.Working, prompt: "fix it", cwd: "/p"}},
 		{"claude injected prompt", "claude", nil, `{"hook_event_name":"UserPromptSubmit","cwd":"/p","prompt":"<task-notification>done</task-notification>"}`, event{status: state.Working, cwd: "/p"}},
 		{"claude notification", "claude", nil, `{"hook_event_name":"Notification","cwd":"/p","message":"Claude needs your permission","notification_type":"permission_prompt"}`, event{status: state.NeedsInput, message: "Claude needs your permission", cwd: "/p"}},
@@ -42,6 +42,8 @@ func TestParse(t *testing.T) {
 		{"claude stop with a scheduled wakeup", "claude", nil, `{"hook_event_name":"Stop","cwd":"/p","last_assistant_message":"waiting","session_crons":[{"id":"c1","schedule":"*/5 * * * *","recurring":true}]}`, event{status: state.Background, message: "scheduled to wake (*/5 * * * *) · waiting", cwd: "/p"}},
 		{"claude stop from transcript", "claude", nil, `{"hook_event_name":"Stop","cwd":"/p","transcript_path":"` + transcriptPath + `"}`, event{status: state.Done, message: "final answer", cwd: "/p", transcript: transcriptPath}},
 		{"claude session end", "claude", nil, `{"hook_event_name":"SessionEnd","cwd":"/p","reason":"other"}`, event{remove: true, cwd: "/p"}},
+		{"claude clear", "claude", nil, `{"hook_event_name":"SessionEnd","session_id":"abc","cwd":"/p","reason":"clear"}`, event{remove: true, replaced: true, session: "abc", cwd: "/p"}},
+		{"claude switches session", "claude", nil, `{"hook_event_name":"SessionEnd","session_id":"abc","cwd":"/p","reason":"resume"}`, event{remove: true, replaced: true, session: "abc", cwd: "/p"}},
 		{"claude unknown event", "claude", nil, `{"hook_event_name":"PostToolUse","cwd":"/p"}`, event{cwd: "/p"}},
 		{"claude safe bash", "claude", nil, `{"hook_event_name":"PreToolUse","cwd":"/p","tool_name":"Bash","tool_input":{"command":"tmux -L t kill-server"}}`, event{cwd: "/p"}},
 		{"claude tmux kill-server", "claude", nil, `{"hook_event_name":"PreToolUse","cwd":"/p","tool_name":"Bash","tool_input":{"command":"tmux kill-server"}}`, event{cwd: "/p", deny: fmt.Sprintf(tmuxDenyReason, "kill-server")}},

@@ -14,7 +14,7 @@ From a clone:
 make install   # or: make init, which also runs agent-cockpit init
 ```
 
-It installs `agent-cockpit` with a short `agc` link, in `~/.local/bin` on Linux and `/usr/local/bin` on macOS (with `sudo` if that folder isn't writable). `make install PREFIX=~/.local` picks another place, and `make uninstall` removes it. It warns when the folder isn't on your `PATH` or an older `cockpit` binary is still around.
+It installs `agent-cockpit` with a short `agc` link, in `~/.local/bin` on Linux and `/usr/local/bin` on macOS (with `sudo` if that folder isn't writable). `make install PREFIX=~/.local` picks another place, and `make uninstall` removes it. It warns when the folder isn't on your `PATH`.
 
 Or download a binary for macOS or Linux (amd64 / arm64) from [Releases](https://github.com/sagidayan/agent-cockpit/releases) and put it on your `PATH`:
 
@@ -31,7 +31,7 @@ go install github.com/sagidayan/agent-cockpit/cmd/agent-cockpit@latest
 
 When upgrading on macOS, replace the binary (`mv`) rather than `cp` over it, or the kernel kills it for an invalid code signature. `agc version` prints the installed version.
 
-The command used to be called `cockpit`, which clashes with [Cockpit](https://cockpit-project.org/) on Linux servers. `make install` still adds a `cockpit` link that prints a note, until v0.0.13. Run `agc init` once after upgrading so the hooks and MCP server point at the new binary.
+The command used to be called `cockpit`, which clashes with [Cockpit](https://cockpit-project.org/) on Linux servers. That name is gone since v0.0.13, and `make install` removes its old `cockpit` link. If you upgrade from v0.0.10 or older, run `agc init` once so the hooks and MCP server point at the new binary.
 
 Other targets: `make build`, `make uninstall`, `make test`, `make e2e`, `make lint`, `make clean`.
 
@@ -51,9 +51,27 @@ The claude hooks and the opencode plugin also guard your tmux server from the ag
 
 MCP tools: `list_agents`, `list_projects`, `list_types`, `spawn_agent`, `send_task`, `wait_for_agent`, `get_output`, `get_diff` (same diff as `:diff`, with a file and line summary on top), `review_agent` (spawns a read-only reviewer of an agent's changes as your child; forward its findings with `send_task`), `close_agent`. Every agent can delegate: agents started with `spawn_agent` are children of the calling agent, and children can spawn their own, up to `[spawn] max_depth` levels. `list_types` lists the session types, `spawn_agent` takes a `name` to call the child by (default: the ticket or project, with a number added if taken; every tool takes that name or a pane id), `type` (e.g. `"ticket"` with a `ticket`, or [your own](#your-own-types)), and `worktree: true` to start the child in its own [worktree](#worktrees). An agent closes each child (and the child's own children) with `close_agent` once its work is done and reviewed; it can't close agents it didn't spawn. When a child finishes or needs input and its claude parent isn't blocked in `wait_for_agent` on it, cockpit types a `[cockpit] child auth-tests is done: ...` line into the parent's pane (turn off with `[spawn] notify_parent = false`).
 
+## CLI fallback
+
+`agc tool` runs the same MCP tools from the shell, for agents whose MCP server is missing or died:
+
+```sh
+agc tool                                       # list the tools and their arguments
+agc tool get_output '{"agent":"auth-tests"}'   # or: agc tool NAME - , with the JSON on stdin
+```
+
+It goes through the same server code, so arguments, results and rules are the same. Claude sessions are told about it when they start, leads get it in their instructions, and the skill covers it. The commands go through the agent's shell, so its usual permission prompts apply.
+
+If a policy blocks the MCP server, the fallback is off and `agc tool` says so. Cockpit sees a block when a security tool replaced the `cockpit` entry in `~/.claude.json` (an `X-Blocked-Mcp-Name` header), or when `deniedMcpServers` or `allowedMcpServers` in Claude's managed settings exclude it. If your organization is fine with the CLI, turn it on:
+
+```toml
+[mcp]
+cli_fallback = true
+```
+
 ## Skill
 
-`skills/cockpit/SKILL.md` teaches an agent to drive cockpit from its shell: list agents, recap, spawn, send, wait, review. It's useful in sessions where the MCP server isn't connected, and it carries the safety rules (never touch its own pane, confirm before acting on other agents). `agc init` installs it for Claude Code at `~/.claude/skills/cockpit/` (or under `$CLAUDE_CONFIG_DIR`) and updates it on every run, keeping a different existing one as `SKILL.md.bak`.
+`skills/cockpit/SKILL.md` teaches an agent to drive cockpit from its shell: list agents, recap, spawn, send, wait, review. It covers the [CLI fallback](#cli-fallback) for sessions where the MCP server isn't connected, and it carries the safety rules (never touch its own pane, confirm before acting on other agents). `agc init` installs it for Claude Code at `~/.claude/skills/cockpit/` (or under `$CLAUDE_CONFIG_DIR`) and updates it on every run, keeping a different existing one as `SKILL.md.bak`.
 
 ## Use
 
@@ -77,7 +95,7 @@ The cockpit window splits into the agent list and a live viewer. Moving through 
 | `m` | hand the agent and its children to cockpit: each agent pane moves into the `cockpit` session (its whole window if it is alone there, else just the pane, so your other panes stay put) and becomes managed |
 | `z` | pause the agent and its children: each working one is interrupted (Esc) and marked **⏸ paused**. `z` again resumes them with a note that the pause came from cockpit. Useful before closing the laptop; a paused agent stays paused across restore |
 | `Z` | pause every working agent; once nothing is working, resume all paused ones |
-| `space` | expand / collapse the agent's children. A collapsed parent shows how many agents are under it and their statuses (`[3] ◆ 1 ⠋ 2`), so a child that needs you shows without expanding |
+| `space` | expand / collapse the agent's children. A collapsed parent shows how many agents are under it and their statuses (`[3] ◆ 1 ⠋ 2`), so a child that needs you shows without expanding. The dashboard remembers what you expanded |
 | `h`, `←` | collapse the selected parent, else go to its parent |
 | `E` | expand every parent, or collapse all once everything is expanded |
 | `s` | send a prompt without leaving the list |
@@ -124,7 +142,7 @@ Mouse: click a card to view it, double-click to interact, scroll to move through
 
 Statuses: working, background (the turn ended but background tasks or scheduled wakeups are still pending), needs input, paused (only when cockpit paused it with `z`; an agent you interrupted yourself keeps its normal status, and typing a new prompt in a paused agent clears it), done, idle.
 
-A claude or opencode agent whose `agc mcp` server isn't running (30s after it started) shows **⚠ MCP down**, and the footer points at `:restart` (or `agc restart TARGET`), which relaunches the agent on the same session with a fresh server. It needs a recorded session id, which the hooks store once the agent has started. The server logs its start, exit and any tool panic to `~/.local/state/agent-cockpit/mcp.log`, rotated to `mcp.log.1` past 1 MiB. Codex isn't checked: by default it runs MCP servers under its shared background daemon, outside the agent's process tree.
+A claude or opencode agent whose `agc mcp` server isn't running (30s after it started) shows **⚠ MCP down**, and the footer points at `:restart` (or `agc restart TARGET`), which relaunches the agent on the same session with a fresh server. It needs a recorded session id, which the hooks store once the agent has started. The server logs its start, exit and any tool panic to `~/.local/state/agent-cockpit/mcp.log`, rotated to `mcp.log.1` past 1 MiB. If a policy blocks the server, a claude agent shows **⚠ MCP blocked** instead, or **CLI mode** when the [CLI fallback](#cli-fallback) is on. When a gateway runs the server for claude, cockpit can't see its process and shows nothing. Codex isn't checked: by default it runs MCP servers under its shared background daemon, outside the agent's process tree.
 
 When the cockpit pane loses focus its header dims and shows "viewer has focus". This needs `set -g focus-events on` in your tmux config.
 
@@ -222,7 +240,7 @@ A `code` or `ticket` session you start (from the TUI, `:new` or `agc new`) is a 
 A lead does not change anything itself:
 
 - claude starts with `Edit`, `Write` and `NotebookEdit` disabled and the lead instructions in its system prompt; codex and opencode get them in the first prompt.
-- The cockpit hook limits a lead's shell to read-only commands: reading and searching files, `git log/diff/status/show`, `gh` and `jira` views, `kubectl get/describe/logs`, `gcloud ... list/describe`, `bq` selects and `curl` GETs. Writes, redirects to files, builds, tests and anything else are refused with a pointer to `spawn_agent`. OpenCode's `edit`, `write` and `patch` tools are refused too. Codex has no hook, so it only gets the instructions.
+- The cockpit hook limits a lead's shell to read-only commands: reading and searching files, `git log/diff/status/show`, `gh` and `jira` views, `kubectl get/describe/logs`, `gcloud ... list/describe`, `bq` selects and `curl` GETs. Writes, redirects to files, builds, tests and anything else are refused with a pointer to `spawn_agent`. `agc tool` is allowed, since it is how a lead delegates without the MCP server. OpenCode's `edit`, `write` and `patch` tools are refused too. Codex has no hook, so it only gets the instructions.
 
 Leads show a **lead** tag on their card and stay leads across `:restart`, restore and favorites. Use the `hands-on` type for a session that makes changes itself, or set `lead: false` on the `code` or `ticket` type with `:type edit`. Run `agc init` after upgrading so the hook covers the edit tools.
 
@@ -261,7 +279,7 @@ git branch -d cockpit/refunds
 
 ## Restore
 
-While the dashboard runs, cockpit keeps `~/.local/state/agent-cockpit/snapshot.json` up to date with every agent (agent, directory, window name, label, conversation id, children, paused). An agent leaves it only when cockpit closes it (`:kill`, `agc kill`, `close_agent`), when you dismiss it with `x`, or once it runs again. So after a crash, reboot or tmux restart, every other agent is still there: a banner offers `R` (or `agc restore`) to bring them back with their children, resuming each conversation:
+While the dashboard runs, cockpit keeps `~/.local/state/agent-cockpit/snapshot.json` up to date with every agent (agent, directory, window name, label, conversation id, children, paused). An agent leaves it only when cockpit closes it (`:kill`, `agc kill`, `close_agent`), when you dismiss it with `x`, or once it runs again. So after a crash, reboot or tmux restart, every other agent is still there. Whenever a saved agent isn't running, also a child of a running one, a banner offers `R` (or `agc restore`) to bring it back with its children, resuming each conversation:
 
 | Agent | Resume command |
 |---|---|
@@ -269,7 +287,7 @@ While the dashboard runs, cockpit keeps `~/.local/state/agent-cockpit/snapshot.j
 | codex | `codex resume <id>` |
 | opencode | `opencode --standalone --session <id>` |
 
-Restore keeps going when one agent fails and reports which ones did not come back, for example because their folder is gone. They stay in the snapshot until you dismiss them.
+Restore keeps going when one agent fails and reports which ones did not come back, for example because their folder is gone or they closed right after starting. They stay in the snapshot, and in the banner, until you dismiss them. An agent without a conversation id has nothing to resume, so it isn't offered.
 
 ## Projects
 
@@ -311,6 +329,9 @@ notify_parent = true   # type a line into a claude parent's pane when a child fi
 
 [budget]
 tree_usd = 0   # warn when an agent tree's total cost passes this (USD); 0 = off
+
+[mcp]
+cli_fallback = false   # allow `agc tool` even when a policy blocks the MCP server
 
 [recap]
 summarize = true   # write a brief per session with claude -p; false = facts only

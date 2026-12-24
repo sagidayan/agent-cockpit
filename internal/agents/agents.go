@@ -20,7 +20,7 @@ type Live struct {
 	tmux.Pane
 	Stats      state.Stats
 	HasStats   bool
-	MCPDown    bool
+	MCP        MCPState
 	OverBudget bool
 }
 

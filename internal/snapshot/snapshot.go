@@ -56,6 +56,8 @@ func (m merger) placeAll(saved []Entry) []Entry {
 func (m merger) place(e Entry) []Entry {
 	i := slices.IndexFunc(m.live, func(a agents.Live) bool { return Matches(e, a) })
 	switch {
+	case i < 0 && e.SessionID == "":
+		return m.placeAll(e.Children)
 	case i < 0:
 		e.Children = m.placeAll(e.Children)
 		return []Entry{e}
@@ -134,11 +136,34 @@ func Load() ([]Entry, error) {
 func Missing(saved []Entry, live []agents.Live) []Entry {
 	var missing []Entry
 	for _, e := range saved {
-		if !slices.ContainsFunc(live, func(a agents.Live) bool { return Matches(e, a) }) {
-			missing = append(missing, e)
+		if running(e, live) {
+			e.Children = Missing(e.Children, live)
+			if len(e.Children) == 0 {
+				continue
+			}
 		}
+		missing = append(missing, e)
 	}
 	return missing
+}
+
+func Count(missing []Entry, live []agents.Live) int {
+	return len(stopped(missing, live))
+}
+
+func stopped(entries []Entry, live []agents.Live) []Entry {
+	var out []Entry
+	for _, e := range entries {
+		if !running(e, live) {
+			out = append(out, e)
+		}
+		out = append(out, stopped(e.Children, live)...)
+	}
+	return out
+}
+
+func running(e Entry, live []agents.Live) bool {
+	return slices.ContainsFunc(live, func(a agents.Live) bool { return Matches(e, a) })
 }
 
 func Matches(e Entry, a agents.Live) bool {
@@ -148,30 +173,37 @@ func Matches(e Entry, a agents.Live) bool {
 	return e.Kind == a.Kind && e.Dir == a.Pane.Cwd && (e.Label == "" || e.Label == a.Label)
 }
 
-func Sync() ([]agents.Live, error) {
-	var live []agents.Live
-	return live, update(func(saved []Entry) ([]Entry, error) {
+func Sync() (live []agents.Live, missing []Entry, err error) {
+	err = update(func(saved []Entry) ([]Entry, error) {
 		var err error
-		live, err = agents.List()
-		return Merge(saved, live), err
+		if live, err = agents.List(); err != nil {
+			return nil, err
+		}
+		merged := Merge(saved, live)
+		missing = Missing(merged, live)
+		return merged, nil
 	})
+	return live, missing, err
 }
 
 func Forget(a agents.Live) error {
-	return update(func(saved []Entry) ([]Entry, error) { return without(saved, a), nil })
-}
-
-func Dismiss(entries []Entry) error {
 	return update(func(saved []Entry) ([]Entry, error) {
-		return slices.DeleteFunc(saved, func(e Entry) bool { return slices.ContainsFunc(entries, func(d Entry) bool { return same(e, d) }) }), nil
+		return drop(saved, func(e Entry) bool { return Matches(e, a) }), nil
 	})
 }
 
-func without(entries []Entry, a agents.Live) []Entry {
+func Dismiss(missing []Entry, live []agents.Live) error {
+	gone := stopped(missing, live)
+	return update(func(saved []Entry) ([]Entry, error) {
+		return drop(saved, func(e Entry) bool { return slices.ContainsFunc(gone, func(d Entry) bool { return same(e, d) }) }), nil
+	})
+}
+
+func drop(entries []Entry, gone func(Entry) bool) []Entry {
 	var out []Entry
 	for _, e := range entries {
-		e.Children = without(e.Children, a)
-		if Matches(e, a) {
+		e.Children = drop(e.Children, gone)
+		if gone(e) {
 			out = append(out, e.Children...)
 			continue
 		}

@@ -25,6 +25,7 @@ var usages = map[string]string{
 	"fav":     "fav [TARGET | resume N|LABEL|NAME | rm N]",
 	"restore": "restore",
 	"project": "project [list | add NAME [DIR] | rm NAME]",
+	"tool":    "tool [NAME [JSON | -]] (no NAME lists the tools, - reads JSON from stdin)",
 }
 
 var commands = map[string]func([]string) error{
@@ -39,6 +40,7 @@ var commands = map[string]func([]string) error{
 	"fav":     fav,
 	"restore": restore,
 	"project": project,
+	"tool":    tool,
 }
 
 func Has(cmd string) bool {

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/sagidayan/agent-cockpit/internal/agents"
 	"github.com/sagidayan/agent-cockpit/internal/projects"
 	"github.com/sagidayan/agent-cockpit/internal/state"
@@ -144,6 +146,16 @@ func (m model) toggleAll() model {
 		m.notice = "✓ expanded all"
 	}
 	return m.refreshView()
+}
+
+func (m model) saveExpanded() (model, tea.Cmd) {
+	open := map[string]bool{}
+	for _, a := range m.all {
+		if m.expanded[a.ID] && m.childCount(a) > 0 {
+			open[a.ID] = true
+		}
+	}
+	return m, func() tea.Msg { return actionMsg{err: state.SaveExpanded(open)} }
 }
 
 func (m model) favoriteRank(a agents.Live) int {

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- CLI fallback: `agc tool` runs every MCP tool from the shell with the same arguments, results and rules, so agents can still delegate when the MCP server is missing or died. New claude sessions, leads and the skill know to use it. Run `agc init` to update the skill.
+- When a policy blocks the MCP server (a security tool replaced its entry, or Claude's managed settings deny it), the fallback stays off until you set `cli_fallback = true` under `[mcp]`. The dashboard shows **⚠ MCP blocked**, or a quiet **CLI mode** once it's on, instead of **⚠ MCP down**.
+- A `wait_for_agent` that gets killed no longer silences the child's `[cockpit]` reports.
+- The dashboard remembers which parents are expanded when you quit and start it again.
+- Restore is more reliable:
+  - It waits until each agent is really running, and reports the ones that closed right after starting instead of counting them as restored.
+  - The banner shows up as soon as a saved agent stops, not only when the dashboard starts, and stays after a partly failed restore.
+  - A stopped child whose parent is still running is offered too, and comes back under that parent.
+  - Agents without a conversation id are no longer offered, since they came back empty. `/clear` and `/resume` in claude no longer leave the old conversation behind as something to restore.
+- The old `cockpit` command is gone, use `agc`. `make install` removes its link. If you upgrade from v0.0.10 or older, run `agc init` once.
+
 ## v0.0.12
 
 - Fix a false "⚠ MCP down" on every claude and opencode agent since the rename: the check now recognizes `agent-cockpit mcp` and `agc mcp` servers.
