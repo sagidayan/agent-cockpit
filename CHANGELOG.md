@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.0.13
 
 - CLI fallback: `agc tool` runs every MCP tool from the shell with the same arguments, results and rules, so agents can still delegate when the MCP server is missing or died. New claude sessions, leads and the skill know to use it. Run `agc init` to update the skill.
 - When a policy blocks the MCP server (a security tool replaced its entry, or Claude's managed settings deny it), the fallback stays off until you set `cli_fallback = true` under `[mcp]`. The dashboard shows **⚠ MCP blocked**, or a quiet **CLI mode** once it's on, instead of **⚠ MCP down**.
