@@ -70,6 +70,7 @@ type model struct {
 	noticed      string
 	noticeAt     time.Time
 	restorable   []snapshot.Entry
+	restoreErr   error
 	restoring    bool
 	clickedAt    time.Time
 	favorites    []snapshot.Entry
@@ -275,7 +276,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.notice = "✓ sent to " + msg.to
 		}
 	case restoredMsg:
-		m.restoring, m.actionErr = false, msg.err
+		m.restoring, m.restoreErr = false, msg.err
 		if msg.n > 0 {
 			m.notice = restoredNotice(msg.n)
 		}

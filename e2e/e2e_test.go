@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/require"
@@ -120,21 +121,40 @@ func TestRestoreReportsWhatDidNotComeBack(t *testing.T) {
 
 func TestStoppedAgentIsOfferedWhileTheDashboardRuns(t *testing.T) {
 	t.Parallel()
-	e := newEnv(t)
-	e.tmux("set-environment", "-g", "PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	kept, stopped := e.agent("cockpit"), e.agent("cockpit")
-	e.hook(kept, "SessionStart", "session_id", "kept")
-	e.hook(stopped, "SessionStart", "session_id", "stopped")
-	d := e.dashboard()
-	e.viewing(d, kept)
-	e.showing(d, "2 agents")
-	require.NotContains(t, e.capture(d), "not running")
-	e.tmux("kill-pane", "-t", stopped)
-	e.showing(d, "1 session(s) not running")
-	e.keys(d, "R")
-	e.showing(d, "restored 1 session")
-	e.eventually(func() bool { return !strings.Contains(e.capture(d), "not running") })
-	e.showing(d, "2 agents")
+	cases := []struct {
+		name    string
+		session string
+		back    bool
+	}{
+		{name: "comes back", session: "fine", back: true},
+		{name: "says why it did not", session: "broken"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			kept, stopped := e.agent("cockpit"), e.agent("cockpit")
+			e.hook(kept, "SessionStart", "session_id", "kept")
+			e.hook(stopped, "SessionStart", "session_id", tc.session)
+			d := e.dashboard()
+			e.viewing(d, kept)
+			e.showing(d, "2 agents")
+			require.NotContains(t, e.capture(d), "not running")
+			e.tmux("kill-pane", "-t", stopped)
+			e.showing(d, "1 session(s) not running")
+			e.keys(d, "R")
+			if tc.back {
+				e.showing(d, "restored 1 session")
+				e.eventually(func() bool { return !strings.Contains(e.capture(d), "not running") })
+				return
+			}
+			e.showing(d, "closed right after")
+			time.Sleep(2500 * time.Millisecond)
+			require.Contains(t, e.capture(d), "closed right after")
+			e.keys(d, "x")
+			e.eventually(func() bool { return !strings.Contains(e.capture(d), "closed right after") })
+		})
+	}
 }
 
 func TestKillLeavesNoStraySlot(t *testing.T) {

@@ -7,7 +7,7 @@
 - A `wait_for_agent` that gets killed no longer silences the child's `[cockpit]` reports.
 - The dashboard remembers which parents are expanded when you quit and start it again.
 - Restore is more reliable:
-  - It waits until each agent is really running, and reports the ones that closed right after starting instead of counting them as restored.
+  - It waits until each agent is really running, and reports the ones that closed right after starting instead of counting them as restored. In the dashboard the reason stays until you retry or dismiss it.
   - The banner shows up as soon as a saved agent stops, not only when the dashboard starts, and stays after a partly failed restore.
   - A stopped child whose parent is still running is offered too, and comes back under that parent.
   - Agents without a conversation id are no longer offered, since they came back empty. `/clear` and `/resume` in claude no longer leave the old conversation behind as something to restore.

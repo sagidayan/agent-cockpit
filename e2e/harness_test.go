@@ -201,7 +201,7 @@ func (e *env) dashboard() string {
 	return e.window("work", "-e", "HOME="+e.home,
 		"-e", "XDG_STATE_HOME="+filepath.Join(e.home, ".local", "state"),
 		"-e", "XDG_CONFIG_HOME="+filepath.Join(e.home, ".config"),
-		"exec "+filepath.Join(bin, "agc"))
+		"PATH='"+bin+string(os.PathListSeparator)+os.Getenv("PATH")+"' exec "+filepath.Join(bin, "agc"))
 }
 
 func (e *env) keys(pane string, keys ...string) {

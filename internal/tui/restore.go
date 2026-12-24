@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/sagidayan/agent-cockpit/internal/control"
 	"github.com/sagidayan/agent-cockpit/internal/snapshot"
@@ -34,7 +35,7 @@ func (m model) restoreAll() (model, tea.Cmd) {
 		m.actionErr = errors.New("run agc inside tmux to restore sessions")
 		return m, nil
 	}
-	m.restoring = true
+	m.restoring, m.restoreErr = true, nil
 	return m, restore(m.restorable)
 }
 
@@ -43,7 +44,7 @@ func (m model) dismissRestore() model {
 		return m
 	}
 	m.actionErr = snapshot.Dismiss(m.restorable, m.all)
-	m.restorable = nil
+	m.restorable, m.restoreErr = nil, nil
 	return m
 }
 
@@ -55,8 +56,15 @@ func (m model) restoreBanner() string {
 	case n == 0:
 		return ""
 	}
-	return " " + keyStyle.Render(withIcon(icons.restore, fmt.Sprintf("%d session(s) not running", n))) + "  " +
+	return m.restoreErrView() + " " + keyStyle.Render(withIcon(icons.restore, fmt.Sprintf("%d session(s) not running", n))) + "  " +
 		keyStyle.Render("R") + mutedStyle.Render(" restore  ") + keyStyle.Render("x") + mutedStyle.Render(" dismiss")
+}
+
+func (m model) restoreErrView() string {
+	if m.restoreErr == nil {
+		return ""
+	}
+	return errStyle.Render(ansi.Wordwrap(m.restoreErr.Error(), max(m.width-1, 20), "")) + "\n"
 }
 
 func restoredNotice(n int) string {
