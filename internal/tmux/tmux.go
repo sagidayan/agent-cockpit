@@ -67,15 +67,58 @@ func ours(p paneInfo) bool {
 }
 
 func describe(target string) (paneInfo, error) {
-	out, err := exec.Command("tmux", "display-message", "-p", "-t", target, "#{session_name}\t#{pane_id}\t#{"+AgentOption+"}\t#{window_linked_sessions_list}").Output()
-	if err != nil {
-		return paneInfo{}, err
+	return describeAll([]string{target})(target)
+}
+
+func describeAll(targets []string) func(string) (paneInfo, error) {
+	var out []byte
+	if len(targets) > 0 {
+		cmds := make([][]string, len(targets))
+		for i, t := range targets {
+			cmds[i] = []string{"display-message", "-p", "-t", t, "#{session_name}\t#{pane_id}\t#{" + AgentOption + "}\t#{window_linked_sessions_list}"}
+		}
+		out, _ = exec.Command("tmux", chain(cmds)...).Output()
 	}
-	f := strings.SplitN(strings.TrimRight(string(out), "\n"), "\t", 4)
-	if len(f) != 4 {
-		return paneInfo{}, fmt.Errorf("unexpected tmux output %q", out)
+	found := parseInfos(targets, string(out))
+	return func(target string) (paneInfo, error) {
+		p, ok := found[target]
+		if !ok {
+			return paneInfo{}, fmt.Errorf("can't find %s", target)
+		}
+		return p, nil
 	}
-	return paneInfo{f[0], f[1], f[2], f[3]}, nil
+}
+
+func parseInfos(targets []string, out string) map[string]paneInfo {
+	found := map[string]paneInfo{}
+	for i, line := range strings.Split(out, "\n") {
+		f := strings.SplitN(line, "\t", 4)
+		if i < len(targets) && len(f) == 4 && f[1] != "" {
+			found[targets[i]] = paneInfo{f[0], f[1], f[2], f[3]}
+		}
+	}
+	return found
+}
+
+func chain(cmds [][]string) []string {
+	var args []string
+	for i, c := range cmds {
+		if i > 0 {
+			args = append(args, ";")
+		}
+		args = append(args, c...)
+	}
+	return args
+}
+
+func targets(args []string) []string {
+	var found []string
+	for i, a := range args[:len(args)-1] {
+		if a == "-t" || a == "-s" {
+			found = append(found, args[i+1])
+		}
+	}
+	return found
 }
 
 func guard(args []string, describe func(string) (paneInfo, error)) error {
@@ -88,26 +131,36 @@ func guard(args []string, describe func(string) (paneInfo, error)) error {
 	if !slices.Contains(args, "-t") {
 		return fmt.Errorf("tmux %s needs an explicit target in the %q session", args[0], Session)
 	}
-	for i, a := range args[:len(args)-1] {
-		if a != "-t" && a != "-s" {
-			continue
-		}
-		p, err := describe(args[i+1])
+	for _, target := range targets(args) {
+		p, err := describe(target)
 		if err != nil {
-			return fmt.Errorf("tmux %s: no target %s", args[0], args[i+1])
+			return fmt.Errorf("tmux %s: no target %s", args[0], target)
 		}
 		if !ours(p) {
-			return fmt.Errorf("%s is in your %q tmux session; cockpit only changes its own %q session and its agents", args[i+1], p.session, Session)
+			return fmt.Errorf("%s is in your %q tmux session; cockpit only changes its own %q session and its agents", target, p.session, Session)
 		}
 	}
 	return nil
 }
 
 func run(args ...string) (string, error) {
-	if err := guard(args, describe); err != nil {
-		return "", err
+	return runAll(args)
+}
+
+func runAll(cmds ...[]string) (string, error) {
+	var changed []string
+	for _, args := range cmds {
+		if slices.Contains(mutating, args[0]) {
+			changed = append(changed, targets(args)...)
+		}
 	}
-	return raw(args...)
+	describe := describeAll(changed)
+	for _, args := range cmds {
+		if err := guard(args, describe); err != nil {
+			return "", err
+		}
+	}
+	return raw(chain(cmds)...)
 }
 
 func Adopt(pane string) error {
@@ -217,8 +270,21 @@ func JoinRight(src, target, percent string) error {
 	return err
 }
 
+func swap(src, dst string) []string {
+	return []string{"swap-pane", "-d", "-s", src, "-t", dst}
+}
+
 func Swap(src, dst string) error {
-	_, err := run("swap-pane", "-d", "-s", src, "-t", dst)
+	_, err := run(swap(src, dst)...)
+	return err
+}
+
+func SwapIn(pane, slot, shown string) error {
+	cmds := [][]string{{"set-option", "-p", "-t", pane, AgentOption, "1"}}
+	if shown != "" {
+		cmds = append(cmds, swap(slot, shown))
+	}
+	_, err := runAll(append(cmds, swap(pane, slot))...)
 	return err
 }
 

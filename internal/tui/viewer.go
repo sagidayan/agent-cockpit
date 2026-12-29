@@ -41,6 +41,10 @@ func (v *viewer) show(p tmux.Pane) error {
 	if p.Session != tmux.Session {
 		return v.hide()
 	}
+	if v.slot != "" && tmux.SwapIn(p.ID, v.slot, v.viewing) == nil {
+		v.viewing, v.home = p.ID, p
+		return nil
+	}
 	if err := v.restore(); err != nil {
 		return err
 	}

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.0.14
+
+- The dashboard stays quick with many agents:
+  - Moving through the list no longer waits for the viewer. It shows the agent you stop on, and needs 2 tmux calls instead of 9.
+  - It reads a transcript again only when it changed, looks for dead MCP servers every 10 seconds instead of every second, and never starts a refresh while one is still running.
+
 ## v0.0.13
 
 - CLI fallback: `agc tool` runs every MCP tool from the shell with the same arguments, results and rules, so agents can still delegate when the MCP server is missing or died. New claude sessions, leads and the skill know to use it. Run `agc init` to update the skill.

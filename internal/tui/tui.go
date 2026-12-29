@@ -26,11 +26,14 @@ type tickMsg time.Time
 
 type frameMsg time.Time
 
+type showMsg int
+
 const (
 	frameRate  = 120 * time.Millisecond
 	flashFor   = 2 * time.Second
 	noticeFor  = 4 * time.Second
 	noticeFade = time.Second
+	showDelay  = 60 * time.Millisecond
 )
 
 type agentsMsg struct {
@@ -87,6 +90,8 @@ type model struct {
 	depth        map[string]int
 	expanded     map[string]bool
 	cursor       int
+	moves        int
+	loading      bool
 	loadErr      error
 	actionErr    error
 	view         *viewer
@@ -190,6 +195,23 @@ func (m model) showSelected() model {
 	return m
 }
 
+func (m model) showSoon() (model, tea.Cmd) {
+	if m.view == nil {
+		return m, nil
+	}
+	m.moves++
+	move := m.moves
+	return m, tea.Tick(showDelay, func(time.Time) tea.Msg { return showMsg(move) })
+}
+
+func (m model) refresh() (model, tea.Cmd) {
+	if m.loading {
+		return m, nil
+	}
+	m.loading = true
+	return m, load
+}
+
 func (m model) goTo() model {
 	a, ok := m.selected()
 	if !ok {
@@ -206,6 +228,9 @@ func (m model) goTo() model {
 func (m model) interact() model {
 	if m.view == nil {
 		return m.goTo()
+	}
+	if m = m.showSelected(); m.actionErr != nil {
+		return m
 	}
 	m.actionErr = m.view.focus()
 	m.blurred = m.actionErr == nil
@@ -250,7 +275,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		m.input.SetWidth(max(m.width-4, 10))
 	case tickMsg:
-		return m, tea.Batch(load, tick(), m.reloadDetail())
+		m, refresh := m.refresh()
+		return m, tea.Batch(refresh, tick(), m.reloadDetail())
+	case showMsg:
+		if int(msg) == m.moves {
+			m = m.showSelected()
+		}
+		return m, nil
 	case frameMsg:
 		return m.animate(time.Time(msg)), frame()
 	case tea.MouseMsg:
@@ -261,6 +292,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.BlurMsg:
 		m.blurred = true
 	case agentsMsg:
+		m.loading = false
 		if m.loadErr = msg.err; msg.err == nil {
 			m.projects, m.favorites, m.restorable = msg.projects, msg.favorites, msg.missing
 			m = m.setAgents(msg.agents)
@@ -365,16 +397,16 @@ func (m model) updateList(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "j", "down":
 		m.cursor = min(m.cursor+1, max(0, len(m.agents)-1))
-		return m.showSelected(), nil
+		return m.showSoon()
 	case "k", "up":
 		m.cursor = max(m.cursor-1, 0)
-		return m.showSelected(), nil
+		return m.showSoon()
 	case "G", "end":
 		m.cursor = max(0, len(m.agents)-1)
-		return m.showSelected(), nil
+		return m.showSoon()
 	case "gg", "home":
 		m.cursor = 0
-		return m.showSelected(), nil
+		return m.showSoon()
 	case "J", "pgdown":
 		return m.shift(1)
 	case "K", "pgup":
@@ -383,7 +415,7 @@ func (m model) updateList(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if i := int(msg.String()[0] - '1'); i < len(m.agents) {
 			m.cursor = i
 		}
-		return m.showSelected(), nil
+		return m.showSoon()
 	case "/", ":":
 		return m.openPrompt(rune(msg.String()[0]))
 	case "r":

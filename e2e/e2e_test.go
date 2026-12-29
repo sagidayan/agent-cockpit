@@ -157,6 +157,47 @@ func TestStoppedAgentIsOfferedWhileTheDashboardRuns(t *testing.T) {
 	}
 }
 
+func TestMovingThroughAgents(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		keys []string
+		want int
+	}{
+		{name: "one row", keys: []string{"j"}, want: 1},
+		{name: "fast down", keys: []string{"j", "j", "j"}, want: 3},
+		{name: "fast down and back up", keys: []string{"j", "j", "j", "k"}, want: 2},
+		{name: "back to the start", keys: []string{"j", "k"}, want: 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			agents := []string{e.agent("cockpit"), e.agent("cockpit"), e.agent("cockpit"), e.agent("cockpit")}
+			homes := map[string]string{}
+			for _, a := range agents {
+				homes[a] = e.format(a, "#{window_id}")
+			}
+			d := e.dashboard()
+			e.viewing(d, agents[0])
+			e.keys(d, append(tc.keys, "Enter")...)
+			e.eventually(func() bool {
+				return e.format(agents[tc.want], "#{window_id} #{pane_active}") == e.format(d, "#{window_id}")+" 1"
+			})
+			for i, a := range agents {
+				if i != tc.want {
+					require.Equal(t, homes[a], e.format(a, "#{window_id}"))
+				}
+			}
+			e.keys(d, "q")
+			e.eventually(func() bool { return e.format(d, "#{pane_dead}") == "1" })
+			for _, a := range agents {
+				require.Equal(t, homes[a], e.format(a, "#{window_id}"))
+			}
+		})
+	}
+}
+
 func TestKillLeavesNoStraySlot(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

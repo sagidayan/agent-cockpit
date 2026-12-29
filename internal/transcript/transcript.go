@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sagidayan/agent-cockpit/internal/state"
@@ -104,12 +105,46 @@ func File(a state.Agent) string {
 	return filepath.Join(home, ".claude", "projects", slug, a.SessionID+".jsonl")
 }
 
+type fileTurn struct {
+	size    int64
+	changed time.Time
+	turn    Turn
+	next    string
+}
+
+var fileTurns sync.Map
+
 func Read(path string) (Turn, bool) {
-	entries, ok := load(path)
+	var f fileTurn
+	ok := follow(path, func(path string) (string, error) {
+		var err error
+		f, err = readTurn(path)
+		return f.next, err
+	})
 	if !ok {
 		return Turn{}, false
 	}
-	return turn(entries), true
+	return f.turn, true
+}
+
+func readTurn(path string) (fileTurn, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileTurn{}, err
+	}
+	if last, ok := fileTurns.Load(path); ok {
+		if f := last.(fileTurn); f.size == info.Size() && f.changed.Equal(info.ModTime()) {
+			return f, nil
+		}
+	}
+	data, err := tail(path)
+	if err != nil {
+		return fileTurn{}, err
+	}
+	entries, next := decode(data)
+	f := fileTurn{info.Size(), info.ModTime(), turn(entries), next}
+	fileTurns.Store(path, f)
+	return f, nil
 }
 
 func Conversation(path string, n int) ([]Message, bool) {
@@ -194,22 +229,33 @@ func editedFiles(line []byte, files []string) []string {
 	return files
 }
 
-func load(path string) ([]entry, bool) {
-	for range maxHops {
-		if path == "" {
-			return nil, false
-		}
+func load(path string) (entries []entry, ok bool) {
+	ok = follow(path, func(path string) (next string, err error) {
 		data, err := tail(path)
 		if err != nil {
-			return nil, false
+			return "", err
 		}
-		entries, next := decode(data)
+		entries, next = decode(data)
+		return next, nil
+	})
+	return entries, ok
+}
+
+func follow(path string, read func(path string) (next string, err error)) bool {
+	for range maxHops {
+		if path == "" {
+			return false
+		}
+		next, err := read(path)
+		if err != nil {
+			return false
+		}
 		if next == "" {
-			return entries, true
+			return true
 		}
 		path = filepath.Join(filepath.Dir(path), next+".jsonl")
 	}
-	return nil, false
+	return false
 }
 
 func tail(path string) (string, error) {

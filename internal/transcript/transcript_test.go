@@ -62,6 +62,23 @@ func TestRead(t *testing.T) {
 	}
 }
 
+func TestReadSeesChanges(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	first, ok := Read(write(t, dir, "s", prompt))
+	require.True(t, ok)
+	require.Empty(t, first.Reply)
+	path := write(t, dir, "s", prompt, reply)
+	for range 2 {
+		got, ok := Read(path)
+		require.True(t, ok)
+		require.Equal(t, "Fixed it.", got.Reply)
+	}
+	require.NoError(t, os.Remove(path))
+	_, ok = Read(path)
+	require.False(t, ok)
+}
+
 func TestReadFollowsContinuation(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

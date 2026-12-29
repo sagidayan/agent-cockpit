@@ -6,13 +6,17 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sagidayan/agent-cockpit/internal/config"
 	"github.com/sagidayan/agent-cockpit/internal/mcpconfig"
 )
 
-const mcpGrace = 30 * time.Second
+const (
+	mcpGrace = 30 * time.Second
+	mcpEvery = 10 * time.Second
+)
 
 type MCPState string
 
@@ -34,12 +38,29 @@ type process struct {
 	args []string
 }
 
-func MarkMCP(live []Live) {
+var lastProcesses struct {
+	sync.Mutex
+	at    time.Time
+	procs map[string]process
+}
+
+func processes() map[string]process {
+	last := &lastProcesses
+	last.Lock()
+	defer last.Unlock()
+	if time.Since(last.at) < mcpEvery {
+		return last.procs
+	}
 	out, err := exec.Command("ps", "-axo", "pid=,ppid=,etime=,args=").Output()
 	if err != nil {
-		return
+		return nil
 	}
-	procs := parseProcesses(string(out))
+	last.at, last.procs = time.Now(), parseProcesses(string(out))
+	return last.procs
+}
+
+func MarkMCP(live []Live) {
+	procs := processes()
 	for i := range live {
 		if mcpDown(live[i].Kind, live[i].PID, procs) {
 			live[i].MCP = whyDown(live[i].Kind)

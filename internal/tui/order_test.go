@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -101,6 +102,17 @@ func press(m model, keys string) model {
 		m = next.(model)
 	}
 	return m
+}
+
+func TestRefreshWaitsForTheLastOne(t *testing.T) {
+	t.Parallel()
+	m, first := model{}.refresh()
+	require.NotNil(t, first)
+	m, second := m.refresh()
+	require.Nil(t, second)
+	next, _ := m.Update(agentsMsg{err: errors.New("no tmux")})
+	_, third := next.(model).refresh()
+	require.NotNil(t, third)
 }
 
 func TestListJumps(t *testing.T) {

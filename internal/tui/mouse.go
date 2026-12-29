@@ -45,7 +45,7 @@ func (m model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	switch msg := msg.(type) {
 	case tea.MouseWheelMsg:
-		return m.wheel(msg.Button), nil
+		return m.wheel(msg.Button)
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
 			return m.click(msg.Y, time.Now()), nil
@@ -54,16 +54,16 @@ func (m model) updateMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) wheel(b tea.MouseButton) model {
+func (m model) wheel(b tea.MouseButton) (tea.Model, tea.Cmd) {
 	switch b {
 	case tea.MouseWheelUp:
 		m.cursor = max(m.cursor-1, 0)
 	case tea.MouseWheelDown:
 		m.cursor = min(m.cursor+1, max(0, len(m.agents)-1))
 	default:
-		return m
+		return m, nil
 	}
-	return m.showSelected()
+	return m.showSoon()
 }
 
 func (m model) click(y int, now time.Time) model {

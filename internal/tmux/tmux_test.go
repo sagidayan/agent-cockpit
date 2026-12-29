@@ -31,6 +31,28 @@ func TestParsePanes(t *testing.T) {
 	}
 }
 
+func TestParseInfos(t *testing.T) {
+	t.Parallel()
+	first := paneInfo{session: "cockpit", id: "%1", agent: "1", windowSessions: "cockpit"}
+	third := paneInfo{session: "work", id: "%3", windowSessions: "work"}
+	cases := []struct {
+		name string
+		out  string
+		want map[string]paneInfo
+	}{
+		{name: "all found", out: "cockpit\t%1\t1\tcockpit\nx\t%2\t\tx\nwork\t%3\t\twork\n", want: map[string]paneInfo{"%1": first, "%2": {session: "x", id: "%2", windowSessions: "x"}, "%3": third}},
+		{name: "a missing pane prints blanks", out: "cockpit\t%1\t1\tcockpit\n\t\t\t\nwork\t%3\t\twork\n", want: map[string]paneInfo{"%1": first, "%3": third}},
+		{name: "tmux stopped at a missing pane", out: "cockpit\t%1\t1\tcockpit\n", want: map[string]paneInfo{"%1": first}},
+		{name: "no output", out: "", want: map[string]paneInfo{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.Equal(t, tc.want, parseInfos([]string{"%1", "%2", "%3"}, tc.out))
+		})
+	}
+}
+
 func TestGuard(t *testing.T) {
 	t.Parallel()
 	panes := map[string]paneInfo{
